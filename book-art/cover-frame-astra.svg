@@ -1,0 +1,309 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 1260" preserveAspectRatio="none" data-kind="border" data-label="Северная корона (рамка)" data-holiday="wedding" data-order="1" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+  <!-- STAGE 1 : Верхняя арка / занавес и верхние угловые потоки -->
+  <g data-stage="1" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 188 31 C 234 68 366 68 412 31" stroke-width="1.6" opacity="1" />
+    <path d="M 196 42 C 248 74 352 74 404 42" stroke-width="1.05" opacity="1" />
+    <line x1="240" y1="39.24" x2="240" y2="48.56" stroke-width="1" opacity="1" />
+    <line x1="270" y1="30.26" x2="270" y2="54.89" stroke-width="1" opacity="1" />
+    <line x1="300" y1="33" x2="300" y2="57" stroke-width="1" opacity="1" />
+    <line x1="330" y1="30.26" x2="330" y2="54.89" stroke-width="1" opacity="1" />
+    <line x1="360" y1="39.24" x2="360" y2="48.56" stroke-width="1" opacity="1" />
+    <path d="M 182 24.5 L 185.64 29.05 L 185.64 32.3 L 182 37.5 L 178.36 32.3 L 178.36 29.05 Z" stroke-width="1.3" opacity="1" />
+    <path d="M 418 24.5 L 421.64 29.05 L 421.64 32.3 L 418 37.5 L 414.36 32.3 L 414.36 29.05 Z" stroke-width="1.3" opacity="1" />
+    <path d="M 18 153 C 14.5 122 16.25 89.75 32.62 64.25" stroke-width="1.35" opacity="1" />
+    <path d="M 32.62 64.25 C 49 38.75 80 20 135 16" stroke-width="1.35" opacity="1" />
+    <path d="M 28 111 C 23.5 89 27.25 68.25 40.38 52.62" stroke-width="1" opacity="0.75" />
+    <path d="M 40.38 52.62 C 53.5 37 76 26.5 109 25" stroke-width="1" opacity="0.75" />
+    <path d="M 41 90 C 38.5 76.5 42.25 64.25 50.88 55" stroke-width="1" opacity="0.9" />
+    <path d="M 50.88 55 C 59.5 45.75 73 39.5 90 38" stroke-width="1" opacity="0.9" />
+    <path d="M 582 153 C 585.5 122 583.75 89.75 567.38 64.25" stroke-width="1.35" opacity="1" />
+    <path d="M 567.38 64.25 C 551 38.75 520 20 465 16" stroke-width="1.35" opacity="1" />
+    <path d="M 572 111 C 576.5 89 572.75 68.25 559.62 52.62" stroke-width="1" opacity="0.75" />
+    <path d="M 559.62 52.62 C 546.5 37 524 26.5 491 25" stroke-width="1" opacity="0.75" />
+    <path d="M 559 90 C 561.5 76.5 557.75 64.25 549.12 55" stroke-width="1" opacity="0.9" />
+    <path d="M 549.12 55 C 540.5 45.75 527 39.5 510 38" stroke-width="1" opacity="0.9" />
+  </g>
+
+  <!-- STAGE 2 : Верхние боковые волны и верхние угловые нити -->
+  <g data-stage="2" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 18 153 C 44 225 14 295 34 366" stroke-width="1.2" opacity="1" />
+    <path d="M 24 167 C 52 233 24 301 42 362" stroke-width="1" opacity="0.78" />
+    <path d="M 34 410 C 50 475 16 535 34 598" stroke-width="1.2" opacity="1" />
+    <path d="M 42 414 C 58 475 26 535 42 594" stroke-width="1" opacity="0.78" />
+    <path d="M 582 153 C 556 225 586 295 566 366" stroke-width="1.2" opacity="1" />
+    <path d="M 576 167 C 548 233 576 301 558 362" stroke-width="1" opacity="0.78" />
+    <path d="M 566 410 C 550 475 584 535 566 598" stroke-width="1.2" opacity="1" />
+    <path d="M 558 414 C 542 475 574 535 558 594" stroke-width="1" opacity="0.78" />
+    <line x1="17" y1="19" x2="47" y2="26" stroke-width="1" opacity="0.62" />
+    <line x1="47" y1="26" x2="61" y2="51" stroke-width="1" opacity="0.62" />
+    <line x1="61" y1="51" x2="35" y2="64" stroke-width="1" opacity="0.62" />
+    <line x1="35" y1="64" x2="21" y2="93" stroke-width="1" opacity="0.62" />
+    <line x1="583" y1="19" x2="553" y2="26" stroke-width="1" opacity="0.62" />
+    <line x1="553" y1="26" x2="539" y2="51" stroke-width="1" opacity="0.62" />
+    <line x1="539" y1="51" x2="565" y2="64" stroke-width="1" opacity="0.62" />
+    <line x1="565" y1="64" x2="579" y2="93" stroke-width="1" opacity="0.62" />
+  </g>
+
+  <!-- STAGE 3 : Нижние боковые волны и нижние углы -->
+  <g data-stage="3" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 34 662 C 16 725 50 785 34 850" stroke-width="1.2" opacity="1" />
+    <path d="M 42 666 C 26 725 58 785 42 846" stroke-width="1" opacity="0.78" />
+    <path d="M 34 894 C 14 965 44 1035 18 1107" stroke-width="1.2" opacity="1" />
+    <path d="M 42 898 C 24 965 52 1035 24 1093" stroke-width="1" opacity="0.78" />
+    <path d="M 566 662 C 584 725 550 785 566 850" stroke-width="1.2" opacity="1" />
+    <path d="M 558 666 C 574 725 542 785 558 846" stroke-width="1" opacity="0.78" />
+    <path d="M 566 894 C 586 965 556 1035 582 1107" stroke-width="1.2" opacity="1" />
+    <path d="M 558 898 C 576 965 548 1035 576 1093" stroke-width="1" opacity="0.78" />
+    <path d="M 582 1107 C 585.5 1138 583.75 1170.25 567.38 1195.75" stroke-width="1.35" opacity="1" />
+    <path d="M 567.38 1195.75 C 551 1221.25 520 1240 465 1244" stroke-width="1.35" opacity="1" />
+    <path d="M 572 1149 C 576.5 1171 572.75 1191.75 559.62 1207.38" stroke-width="1" opacity="0.75" />
+    <path d="M 559.62 1207.38 C 546.5 1223 524 1233.5 491 1235" stroke-width="1" opacity="0.75" />
+    <path d="M 559 1170 C 561.5 1183.5 557.75 1195.75 549.12 1205" stroke-width="1" opacity="0.9" />
+    <path d="M 549.12 1205 C 540.5 1214.25 527 1220.5 510 1222" stroke-width="1" opacity="0.9" />
+    <path d="M 18 1107 C 14.5 1138 16.25 1170.25 32.62 1195.75" stroke-width="1.35" opacity="1" />
+    <path d="M 32.62 1195.75 C 49 1221.25 80 1240 135 1244" stroke-width="1.35" opacity="1" />
+    <path d="M 28 1149 C 23.5 1171 27.25 1191.75 40.38 1207.38" stroke-width="1" opacity="0.75" />
+    <path d="M 40.38 1207.38 C 53.5 1223 76 1233.5 109 1235" stroke-width="1" opacity="0.75" />
+    <path d="M 41 1170 C 38.5 1183.5 42.25 1195.75 50.88 1205" stroke-width="1" opacity="0.9" />
+    <path d="M 50.88 1205 C 59.5 1214.25 73 1220.5 90 1222" stroke-width="1" opacity="0.9" />
+    <line x1="583" y1="1241" x2="553" y2="1234" stroke-width="1" opacity="0.62" />
+    <line x1="553" y1="1234" x2="539" y2="1209" stroke-width="1" opacity="0.62" />
+    <line x1="539" y1="1209" x2="565" y2="1196" stroke-width="1" opacity="0.62" />
+    <line x1="565" y1="1196" x2="579" y2="1167" stroke-width="1" opacity="0.62" />
+    <line x1="17" y1="1241" x2="47" y2="1234" stroke-width="1" opacity="0.62" />
+    <line x1="47" y1="1234" x2="61" y2="1209" stroke-width="1" opacity="0.62" />
+    <line x1="61" y1="1209" x2="35" y2="1196" stroke-width="1" opacity="0.62" />
+    <line x1="35" y1="1196" x2="21" y2="1167" stroke-width="1" opacity="0.62" />
+  </g>
+
+  <!-- STAGE 4 : Нижний бант / узел двух судеб -->
+  <g data-stage="4" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 300 1222 C 275 1191 235 1192 233 1215 C 232 1238 273 1246 300 1222" stroke-width="1.5" opacity="1" />
+    <path d="M 227 1215 C 190 1193 156 1229 141 1241" stroke-width="1.05" opacity="1" />
+    <path d="M 227 1225 C 195 1244 156 1222 155 1231" stroke-width="1" opacity="0.9" />
+    <circle cx="221" cy="1214" r="2.8" stroke-width="1.05" opacity="1" />
+    <circle cx="212" cy="1211" r="1.6" stroke-width="1.05" opacity="1" />
+    <path d="M 300 1222 C 325 1191 365 1192 367 1215 C 368 1238 327 1246 300 1222" stroke-width="1.5" opacity="1" />
+    <path d="M 373 1215 C 410 1193 444 1229 459 1241" stroke-width="1.05" opacity="1" />
+    <path d="M 373 1225 C 405 1244 444 1222 445 1231" stroke-width="1" opacity="0.9" />
+    <circle cx="379" cy="1214" r="2.8" stroke-width="1.05" opacity="1" />
+    <circle cx="388" cy="1211" r="1.6" stroke-width="1.05" opacity="1" />
+    <path d="M 300 1212 L 305.6 1219 L 305.6 1224 L 300 1232 L 294.4 1224 L 294.4 1219 Z" stroke-width="1.3" opacity="1" />
+  </g>
+
+  <!-- STAGE 5 : Звёзды и точки -->
+  <g data-stage="5" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Верхняя корона: звёзды и подвесные жемчужины -->
+    <path d="M 210 33 C 210.48 37.32 211.38 38.46 214.56 39 C 211.38 39.54 210.48 40.68 210 45 C 209.52 40.68 208.62 39.54 205.44 39 C 208.62 38.46 209.52 37.32 210 33 Z" stroke-width="1.15" opacity="1" />
+    <path d="M 240 21.24 C 240.64 27 241.84 28.52 246.08 29.24 C 241.84 29.96 240.64 31.48 240 37.24 C 239.36 31.48 238.16 29.96 233.92 29.24 C 238.16 28.52 239.36 27 240 21.24 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="240" cy="48.56" r="1.5" stroke-width="1.05" opacity="1" />
+    <path d="M 270 16.26 C 270.48 20.58 271.38 21.72 274.56 22.26 C 271.38 22.8 270.48 23.94 270 28.26 C 269.52 23.94 268.62 22.8 265.44 22.26 C 268.62 21.72 269.52 20.58 270 16.26 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="270" cy="54.89" r="1.5" stroke-width="1.05" opacity="1" />
+    <path d="M 300 7 C 300.96 15.64 302.76 17.92 309.12 19 C 302.76 20.08 300.96 22.36 300 31 C 299.04 22.36 297.24 20.08 290.88 19 C 297.24 17.92 299.04 15.64 300 7 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="300" cy="57" r="1.5" stroke-width="1.05" opacity="1" />
+    <path d="M 330 16.26 C 330.48 20.58 331.38 21.72 334.56 22.26 C 331.38 22.8 330.48 23.94 330 28.26 C 329.52 23.94 328.62 22.8 325.44 22.26 C 328.62 21.72 329.52 20.58 330 16.26 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="330" cy="54.89" r="1.5" stroke-width="1.05" opacity="1" />
+    <path d="M 360 21.24 C 360.64 27 361.84 28.52 366.08 29.24 C 361.84 29.96 360.64 31.48 360 37.24 C 359.36 31.48 358.16 29.96 353.92 29.24 C 358.16 28.52 359.36 27 360 21.24 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="360" cy="48.56" r="1.5" stroke-width="1.05" opacity="1" />
+    <path d="M 390 33 C 390.48 37.32 391.38 38.46 394.56 39 C 391.38 39.54 390.48 40.68 390 45 C 389.52 40.68 388.62 39.54 385.44 39 C 388.62 38.46 389.52 37.32 390 33 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="170" cy="29" r="1.6" stroke-width="1.05" opacity="1" />
+    <circle cx="162" cy="27" r="1.4" stroke-width="1.05" opacity="1" />
+    <circle cx="154" cy="25" r="1.2" stroke-width="1.05" opacity="1" />
+    <circle cx="430" cy="29" r="1.6" stroke-width="1.05" opacity="1" />
+    <circle cx="438" cy="27" r="1.4" stroke-width="1.05" opacity="1" />
+    <circle cx="446" cy="25" r="1.2" stroke-width="1.05" opacity="1" />
+
+    <!-- Звёзды боковых нитей (y = 388, 630, 872) -->
+    <path d="M 35 380 C 35.64 385.76 36.84 387.28 41.08 388 C 36.84 388.72 35.64 390.24 35 396 C 34.36 390.24 33.16 388.72 28.92 388 C 33.16 387.28 34.36 385.76 35 380 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="35" cy="373" r="1.7" stroke-width="1.05" opacity="1" />
+    <circle cx="35" cy="403" r="1.7" stroke-width="1.05" opacity="1" />
+    <path d="M 565 380 C 565.64 385.76 566.84 387.28 571.08 388 C 566.84 388.72 565.64 390.24 565 396 C 564.36 390.24 563.16 388.72 558.92 388 C 563.16 387.28 564.36 385.76 565 380 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="565" cy="373" r="1.7" stroke-width="1.05" opacity="1" />
+    <circle cx="565" cy="403" r="1.7" stroke-width="1.05" opacity="1" />
+
+    <path d="M 35 616 C 36.12 626.08 38.22 628.74 45.64 630 C 38.22 631.26 36.12 633.92 35 644 C 33.88 633.92 31.78 631.26 24.36 630 C 31.78 628.74 33.88 626.08 35 616 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="35" cy="606" r="2.2" stroke-width="1.05" opacity="1" />
+    <circle cx="35" cy="654" r="2.2" stroke-width="1.05" opacity="1" />
+    <path d="M 565 616 C 563.88 626.08 561.78 628.74 554.36 630 C 561.78 631.26 563.88 633.92 565 644 C 566.12 633.92 568.22 631.26 575.64 630 C 568.22 628.74 566.12 626.08 565 616 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="565" cy="606" r="2.2" stroke-width="1.05" opacity="1" />
+    <circle cx="565" cy="654" r="2.2" stroke-width="1.05" opacity="1" />
+
+    <path d="M 35 864 C 35.64 869.76 36.84 871.28 41.08 872 C 36.84 872.72 35.64 874.24 35 880 C 34.36 874.24 33.16 872.72 28.92 872 C 33.16 871.28 34.36 869.76 35 864 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="35" cy="857" r="1.7" stroke-width="1.05" opacity="1" />
+    <circle cx="35" cy="887" r="1.7" stroke-width="1.05" opacity="1" />
+    <path d="M 565 864 C 565.64 869.76 566.84 871.28 571.08 872 C 566.84 872.72 565.64 874.24 565 880 C 564.36 874.24 563.16 872.72 558.92 872 C 563.16 871.28 564.36 869.76 565 864 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="565" cy="857" r="1.7" stroke-width="1.05" opacity="1" />
+    <circle cx="565" cy="887" r="1.7" stroke-width="1.05" opacity="1" />
+
+    <!-- Звёзды и узлы созвездий в углах -->
+    <path d="M 17 12 C 17.56 17.04 18.61 18.37 22.32 19 C 18.61 19.63 17.56 20.96 17 26 C 16.44 20.96 15.39 19.63 11.68 19 C 15.39 18.37 16.44 17.04 17 12 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="47" cy="26" r="2.2" stroke-width="1.05" opacity="1" />
+    <path d="M 61 41 C 61.8 48.2 63.3 50.1 68.6 51 C 63.3 51.9 61.8 53.8 61 61 C 60.2 53.8 58.7 51.9 53.4 51 C 58.7 50.1 60.2 48.2 61 41 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="35" cy="64" r="2.2" stroke-width="1.05" opacity="1" />
+    <circle cx="21" cy="93" r="2.2" stroke-width="1.05" opacity="1" />
+    <path d="M 83 15.8 C 83.34 18.82 83.97 19.62 86.19 20 C 83.97 20.38 83.34 21.18 83 24.2 C 82.66 21.18 82.03 20.38 79.81 20 C 82.03 19.62 82.66 18.82 83 15.8 Z" stroke-width="1.15" opacity="1" />
+    <path d="M 22 116.8 C 22.34 119.82 22.97 120.62 25.19 121 C 22.97 121.38 22.34 122.18 22 125.2 C 21.66 122.18 21.03 121.38 18.81 121 C 21.03 120.62 21.66 119.82 22 116.8 Z" stroke-width="1.15" opacity="1" />
+
+    <path d="M 583 12 C 582.44 17.04 581.39 18.37 577.68 19 C 581.39 19.63 582.44 20.96 583 26 C 583.56 20.96 584.61 19.63 588.32 19 C 584.61 18.37 583.56 17.04 583 12 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="553" cy="26" r="2.2" stroke-width="1.05" opacity="1" />
+    <path d="M 539 41 C 538.2 48.2 536.7 50.1 531.4 51 C 536.7 51.9 538.2 53.8 539 61 C 539.8 53.8 541.3 51.9 546.6 51 C 541.3 50.1 539.8 48.2 539 41 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="565" cy="64" r="2.2" stroke-width="1.05" opacity="1" />
+    <circle cx="579" cy="93" r="2.2" stroke-width="1.05" opacity="1" />
+    <path d="M 517 15.8 C 516.66 18.82 516.03 19.62 513.81 20 C 516.03 20.38 516.66 21.18 517 24.2 C 517.34 21.18 517.97 20.38 520.19 20 C 517.97 19.62 517.34 18.82 517 15.8 Z" stroke-width="1.15" opacity="1" />
+    <path d="M 578 116.8 C 577.66 119.82 577.03 120.62 574.81 121 C 577.03 121.38 577.66 122.18 578 125.2 C 578.34 122.18 578.97 121.38 581.19 121 C 578.97 120.62 578.34 119.82 578 116.8 Z" stroke-width="1.15" opacity="1" />
+
+    <path d="M 583 1248 C 582.44 1242.96 581.39 1241.63 577.68 1241 C 581.39 1240.37 582.44 1239.04 583 1234 C 583.56 1239.04 584.61 1240.37 588.32 1241 C 584.61 1241.63 583.56 1242.96 583 1248 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="553" cy="1234" r="2.2" stroke-width="1.05" opacity="1" />
+    <path d="M 539 1219 C 538.2 1211.8 536.7 1209.9 531.4 1209 C 536.7 1208.1 538.2 1206.2 539 1199 C 539.8 1206.2 541.3 1208.1 546.6 1209 C 541.3 1209.9 539.8 1211.8 539 1219 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="565" cy="1196" r="2.2" stroke-width="1.05" opacity="1" />
+    <circle cx="579" cy="1167" r="2.2" stroke-width="1.05" opacity="1" />
+    <path d="M 517 1244.2 C 516.66 1241.18 516.03 1240.38 513.81 1240 C 516.03 1239.62 516.66 1238.82 517 1235.8 C 517.34 1238.82 517.97 1239.62 520.19 1240 C 517.97 1240.38 517.34 1241.18 517 1244.2 Z" stroke-width="1.15" opacity="1" />
+    <path d="M 578 1143.2 C 577.66 1140.18 577.03 1139.38 574.81 1139 C 577.03 1138.62 577.66 1137.82 578 1134.8 C 578.34 1137.82 578.97 1138.62 581.19 1139 C 578.97 1139.38 578.34 1140.18 578 1143.2 Z" stroke-width="1.15" opacity="1" />
+
+    <path d="M 17 1248 C 17.56 1242.96 18.61 1241.63 22.32 1241 C 18.61 1240.37 17.56 1239.04 17 1234 C 16.44 1239.04 15.39 1240.37 11.68 1241 C 15.39 1241.63 16.44 1242.96 17 1248 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="47" cy="1234" r="2.2" stroke-width="1.05" opacity="1" />
+    <path d="M 61 1219 C 61.8 1211.8 63.3 1209.9 68.6 1209 C 63.3 1208.1 61.8 1206.2 61 1199 C 60.2 1206.2 58.7 1208.1 53.4 1209 C 58.7 1209.9 60.2 1211.8 61 1219 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="35" cy="1196" r="2.2" stroke-width="1.05" opacity="1" />
+    <circle cx="21" cy="1167" r="2.2" stroke-width="1.05" opacity="1" />
+    <path d="M 83 1244.2 C 83.34 1241.18 83.97 1240.38 86.19 1240 C 83.97 1239.62 83.34 1238.82 83 1235.8 C 82.66 1238.82 82.03 1239.62 79.81 1240 C 82.03 1240.38 82.66 1241.18 83 1244.2 Z" stroke-width="1.15" opacity="1" />
+    <path d="M 22 1143.2 C 22.34 1140.18 22.97 1139.38 25.19 1139 C 22.97 1138.62 22.34 1137.82 22 1134.8 C 21.66 1137.82 21.03 1138.62 18.81 1139 C 21.03 1139.38 21.66 1140.18 22 1143.2 Z" stroke-width="1.15" opacity="1" />
+  </g>
+
+  <!-- STAGE 6 : Мелкие финальные штрихи / искры / грани / россыпь звёзд -->
+  <g data-stage="6" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Лучи и центры крупных звёзд, грани кристаллов -->
+    <circle cx="300" cy="19" r="1.44" stroke-width="1" opacity="1" />
+    <line x1="304.67" y1="23.67" x2="306.79" y2="25.79" stroke-width="1" opacity="0.75" />
+    <line x1="295.33" y1="23.67" x2="293.21" y2="25.79" stroke-width="1" opacity="0.75" />
+    <line x1="295.33" y1="14.33" x2="293.21" y2="12.21" stroke-width="1" opacity="0.75" />
+    <line x1="304.67" y1="14.33" x2="306.79" y2="12.21" stroke-width="1" opacity="0.75" />
+
+    <line x1="178.36" y1="29.05" x2="185.64" y2="29.05" stroke-width="1" opacity="0.9" />
+    <line x1="178.36" y1="32.3" x2="185.64" y2="32.3" stroke-width="1" opacity="0.9" />
+    <line x1="182" y1="24.5" x2="182" y2="37.5" stroke-width="1" opacity="0.75" />
+    <line x1="178.36" y1="29.05" x2="182" y2="32.3" stroke-width="1" opacity="0.75" />
+    <line x1="185.64" y1="29.05" x2="182" y2="32.3" stroke-width="1" opacity="0.75" />
+
+    <line x1="414.36" y1="29.05" x2="421.64" y2="29.05" stroke-width="1" opacity="0.9" />
+    <line x1="414.36" y1="32.3" x2="421.64" y2="32.3" stroke-width="1" opacity="0.9" />
+    <line x1="418" y1="24.5" x2="418" y2="37.5" stroke-width="1" opacity="0.75" />
+    <line x1="414.36" y1="29.05" x2="418" y2="32.3" stroke-width="1" opacity="0.75" />
+    <line x1="421.64" y1="29.05" x2="418" y2="32.3" stroke-width="1" opacity="0.75" />
+
+    <line x1="294.4" y1="1219" x2="305.6" y2="1219" stroke-width="1" opacity="0.9" />
+    <line x1="294.4" y1="1224" x2="305.6" y2="1224" stroke-width="1" opacity="0.9" />
+    <line x1="300" y1="1212" x2="300" y2="1232" stroke-width="1" opacity="0.75" />
+    <line x1="294.4" y1="1219" x2="300" y2="1224" stroke-width="1" opacity="0.75" />
+    <line x1="305.6" y1="1219" x2="300" y2="1224" stroke-width="1" opacity="0.75" />
+
+    <!-- Центры и лучи боковых звёзд (y = 630) -->
+    <circle cx="35" cy="630" r="1.68" stroke-width="1" opacity="1" />
+    <line x1="40.44" y1="635.44" x2="42.92" y2="637.92" stroke-width="1" opacity="0.75" />
+    <line x1="29.56" y1="635.44" x2="27.08" y2="637.92" stroke-width="1" opacity="0.75" />
+    <line x1="29.56" y1="624.56" x2="27.08" y2="622.08" stroke-width="1" opacity="0.75" />
+    <line x1="40.44" y1="624.56" x2="42.92" y2="622.08" stroke-width="1" opacity="0.75" />
+
+    <circle cx="565" cy="630" r="1.68" stroke-width="1" opacity="1" />
+    <line x1="559.56" y1="635.44" x2="557.08" y2="637.92" stroke-width="1" opacity="0.75" />
+    <line x1="570.44" y1="635.44" x2="572.92" y2="637.92" stroke-width="1" opacity="0.75" />
+    <line x1="570.44" y1="624.56" x2="572.92" y2="622.08" stroke-width="1" opacity="0.75" />
+    <line x1="559.56" y1="624.56" x2="557.08" y2="622.08" stroke-width="1" opacity="0.75" />
+
+    <!-- Лучи и мелкие искры в 4 углах -->
+    <circle cx="61" cy="51" r="1.2" stroke-width="1" opacity="1" />
+    <line x1="64.89" y1="54.89" x2="66.66" y2="56.66" stroke-width="1" opacity="0.75" />
+    <line x1="57.11" y1="54.89" x2="55.34" y2="56.66" stroke-width="1" opacity="0.75" />
+    <line x1="57.11" y1="47.11" x2="55.34" y2="45.34" stroke-width="1" opacity="0.75" />
+    <line x1="64.89" y1="47.11" x2="66.66" y2="45.34" stroke-width="1" opacity="0.75" />
+    <circle cx="68" cy="66" r="1.5" stroke-width="1.05" opacity="1" />
+    <circle cx="53" cy="74" r="1.1" stroke-width="1.05" opacity="1" />
+
+    <circle cx="539" cy="51" r="1.2" stroke-width="1" opacity="1" />
+    <line x1="535.11" y1="54.89" x2="533.34" y2="56.66" stroke-width="1" opacity="0.75" />
+    <line x1="542.89" y1="54.89" x2="544.66" y2="56.66" stroke-width="1" opacity="0.75" />
+    <line x1="542.89" y1="47.11" x2="544.66" y2="45.34" stroke-width="1" opacity="0.75" />
+    <line x1="535.11" y1="47.11" x2="533.34" y2="45.34" stroke-width="1" opacity="0.75" />
+    <circle cx="532" cy="66" r="1.5" stroke-width="1.05" opacity="1" />
+    <circle cx="547" cy="74" r="1.1" stroke-width="1.05" opacity="1" />
+
+    <circle cx="539" cy="1209" r="1.2" stroke-width="1" opacity="1" />
+    <line x1="535.11" y1="1205.11" x2="533.34" y2="1203.34" stroke-width="1" opacity="0.75" />
+    <line x1="542.89" y1="1205.11" x2="544.66" y2="1203.34" stroke-width="1" opacity="0.75" />
+    <line x1="542.89" y1="1212.89" x2="544.66" y2="1214.66" stroke-width="1" opacity="0.75" />
+    <line x1="535.11" y1="1212.89" x2="533.34" y2="1214.66" stroke-width="1" opacity="0.75" />
+    <circle cx="532" cy="1194" r="1.5" stroke-width="1.05" opacity="1" />
+    <circle cx="547" cy="1186" r="1.1" stroke-width="1.05" opacity="1" />
+
+    <circle cx="61" cy="1209" r="1.2" stroke-width="1" opacity="1" />
+    <line x1="64.89" y1="1205.11" x2="66.66" y2="1203.34" stroke-width="1" opacity="0.75" />
+    <line x1="57.11" y1="1205.11" x2="55.34" y2="1203.34" stroke-width="1" opacity="0.75" />
+    <line x1="57.11" y1="1212.89" x2="55.34" y2="1214.66" stroke-width="1" opacity="0.75" />
+    <line x1="64.89" y1="1212.89" x2="66.66" y2="1214.66" stroke-width="1" opacity="0.75" />
+    <circle cx="68" cy="1194" r="1.5" stroke-width="1.05" opacity="1" />
+    <circle cx="53" cy="1186" r="1.1" stroke-width="1.05" opacity="1" />
+
+    <!-- Россыпь звёздной пыли: верх и низ -->
+    <circle cx="112" cy="34" r="1.1" stroke-width="1.05" opacity="1" />
+    <path d="M 119.2 35.6 C 119.45 37.83 119.91 38.42 121.56 38.7 C 119.91 38.98 119.45 39.57 119.2 41.8 C 118.95 39.57 118.49 38.98 116.84 38.7 C 118.49 38.42 118.95 37.83 119.2 35.6 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="126.4" cy="41.61" r="1.1" stroke-width="1.05" opacity="1" />
+    <circle cx="133.6" cy="41.61" r="1.1" stroke-width="1.05" opacity="1" />
+    <circle cx="140.8" cy="38.7" r="1.1" stroke-width="1.05" opacity="1" />
+    <path d="M 148 30.9 C 148.25 33.13 148.71 33.72 150.36 34 C 148.71 34.28 148.25 34.87 148 37.1 C 147.75 34.87 147.29 34.28 145.64 34 C 147.29 33.72 147.75 33.13 148 30.9 Z" stroke-width="1.15" opacity="1" />
+
+    <circle cx="488" cy="34" r="1.1" stroke-width="1.05" opacity="1" />
+    <path d="M 480.8 35.6 C 480.55 37.83 480.09 38.42 478.44 38.7 C 480.09 38.98 480.55 39.57 480.8 41.8 C 481.05 39.57 481.51 38.98 483.16 38.7 C 481.51 38.42 481.05 37.83 480.8 35.6 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="473.6" cy="41.61" r="1.1" stroke-width="1.05" opacity="1" />
+    <circle cx="466.4" cy="41.61" r="1.1" stroke-width="1.05" opacity="1" />
+    <circle cx="459.2" cy="38.7" r="1.1" stroke-width="1.05" opacity="1" />
+    <path d="M 452 30.9 C 451.75 33.13 451.29 33.72 449.64 34 C 451.29 34.28 451.75 34.87 452 37.1 C 452.25 34.87 452.71 34.28 454.36 34 C 452.71 33.72 452.25 33.13 452 30.9 Z" stroke-width="1.15" opacity="1" />
+
+    <circle cx="488" cy="1226" r="1.1" stroke-width="1.05" opacity="1" />
+    <path d="M 480.8 1224.4 C 480.55 1222.17 480.09 1221.58 478.44 1221.3 C 480.09 1221.02 480.55 1220.43 480.8 1218.2 C 481.05 1220.43 481.51 1221.02 483.16 1221.3 C 481.51 1221.58 481.05 1222.17 480.8 1224.4 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="473.6" cy="1218.39" r="1.1" stroke-width="1.05" opacity="1" />
+    <circle cx="466.4" cy="1218.39" r="1.1" stroke-width="1.05" opacity="1" />
+    <circle cx="459.2" cy="1221.3" r="1.1" stroke-width="1.05" opacity="1" />
+    <path d="M 452 1229.1 C 451.75 1226.87 451.29 1226.28 449.64 1226 C 451.29 1225.72 451.75 1225.13 452 1222.9 C 452.25 1225.13 452.71 1225.72 454.36 1226 C 452.71 1226.28 452.25 1226.87 452 1229.1 Z" stroke-width="1.15" opacity="1" />
+
+    <circle cx="112" cy="1226" r="1.1" stroke-width="1.05" opacity="1" />
+    <path d="M 119.2 1224.4 C 119.45 1222.17 119.91 1221.58 121.56 1221.3 C 119.91 1221.02 119.45 1220.43 119.2 1218.2 C 118.95 1220.43 118.49 1221.02 116.84 1221.3 C 118.49 1221.58 118.95 1222.17 119.2 1224.4 Z" stroke-width="1.15" opacity="1" />
+    <circle cx="126.4" cy="1218.39" r="1.1" stroke-width="1.05" opacity="1" />
+    <circle cx="133.6" cy="1218.39" r="1.1" stroke-width="1.05" opacity="1" />
+    <circle cx="140.8" cy="1221.3" r="1.1" stroke-width="1.05" opacity="1" />
+    <path d="M 148 1229.1 C 148.25 1226.87 148.71 1226.28 150.36 1226 C 148.71 1225.72 148.25 1225.13 148 1222.9 C 147.75 1225.13 147.29 1225.72 145.64 1226 C 147.29 1226.28 147.75 1226.87 148 1229.1 Z" stroke-width="1.15" opacity="1" />
+
+    <!-- Боковые искры вдоль всей высоты -->
+    <circle cx="56" cy="110" r="1.35" stroke-width="1" opacity="0.8" />
+    <circle cx="60" cy="127" r="1.2" stroke-width="1" opacity="0.8" />
+    <circle cx="64" cy="144" r="1.05" stroke-width="1" opacity="0.8" />
+    <circle cx="68" cy="161" r="0.95" stroke-width="1" opacity="0.8" />
+    <circle cx="54" cy="276" r="1.2" stroke-width="1" opacity="0.75" />
+    <circle cx="57" cy="296" r="1" stroke-width="1" opacity="0.7" />
+    <circle cx="55" cy="500" r="1.2" stroke-width="1" opacity="0.75" />
+    <circle cx="58" cy="520" r="1" stroke-width="1" opacity="0.7" />
+    <circle cx="58" cy="740" r="1" stroke-width="1" opacity="0.7" />
+    <circle cx="55" cy="760" r="1.2" stroke-width="1" opacity="0.75" />
+    <circle cx="57" cy="964" r="1" stroke-width="1" opacity="0.7" />
+    <circle cx="54" cy="984" r="1.2" stroke-width="1" opacity="0.75" />
+    <circle cx="68" cy="1099" r="0.95" stroke-width="1" opacity="0.8" />
+    <circle cx="64" cy="1116" r="1.05" stroke-width="1" opacity="0.8" />
+    <circle cx="60" cy="1133" r="1.2" stroke-width="1" opacity="0.8" />
+    <circle cx="56" cy="1150" r="1.35" stroke-width="1" opacity="0.8" />
+
+    <circle cx="544" cy="110" r="1.35" stroke-width="1" opacity="0.8" />
+    <circle cx="540" cy="127" r="1.2" stroke-width="1" opacity="0.8" />
+    <circle cx="536" cy="144" r="1.05" stroke-width="1" opacity="0.8" />
+    <circle cx="532" cy="161" r="0.95" stroke-width="1" opacity="0.8" />
+    <circle cx="546" cy="276" r="1.2" stroke-width="1" opacity="0.75" />
+    <circle cx="543" cy="296" r="1" stroke-width="1" opacity="0.7" />
+    <circle cx="545" cy="500" r="1.2" stroke-width="1" opacity="0.75" />
+    <circle cx="542" cy="520" r="1" stroke-width="1" opacity="0.7" />
+    <circle cx="542" cy="740" r="1" stroke-width="1" opacity="0.7" />
+    <circle cx="545" cy="760" r="1.2" stroke-width="1" opacity="0.75" />
+    <circle cx="543" cy="964" r="1" stroke-width="1" opacity="0.7" />
+    <circle cx="546" cy="984" r="1.2" stroke-width="1" opacity="0.75" />
+    <circle cx="532" cy="1099" r="0.95" stroke-width="1" opacity="0.8" />
+    <circle cx="536" cy="1116" r="1.05" stroke-width="1" opacity="0.8" />
+    <circle cx="540" cy="1133" r="1.2" stroke-width="1" opacity="0.8" />
+    <circle cx="544" cy="1150" r="1.35" stroke-width="1" opacity="0.8" />
+  </g>
+</svg>
