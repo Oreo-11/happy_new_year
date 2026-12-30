@@ -429,8 +429,9 @@ function negamax(st, depth, alpha, beta){
 function chooseMove(st, diff){
   var ms = legalMoves(st, st.turn);
   if(!ms.length) return null;
-  if(diff === 'easy' && Math.random() < 0.45) return pick(ms);
-  var depth = diff === 'hard' ? 3 : diff === 'easy' ? 1 : 2;
+  var rnd = diff === 'hard' ? 0.08 : diff === 'easy' ? 0.65 : 0.30;
+  if(Math.random() < rnd) return pick(ms);
+  var depth = diff === 'hard' ? 2 : 1;
   orderMoves(st, ms);
   var best = [], bs = -Infinity;
   for(var i=0;i<ms.length;i++){
