@@ -481,8 +481,9 @@ function letteringNow() {
     if (!(stroke > 0)) stroke = 20;
 
     var paths = [];
-    for (var i = 0; i < c.paths.length; i++) {
-      var src = c.paths[i];
+    var srcPaths = (c && c.paths && c.paths.length) ? c.paths : [];
+    for (var i = 0; i < srcPaths.length; i++) {
+      var src = srcPaths[i];
       var el = document.createElementNS(NS, "path");
       el.setAttribute("d", src.d);
       el.setAttribute("pathLength", "1000");
@@ -982,7 +983,7 @@ function letteringNow() {
   function begin() {
     if (state.started) return;
     var ld = letteringNow();
-    if (!ld) {
+    if (!ld || !ld.cover || !ld.cover.paths || !ld.cover.paths.length) {
       console.log(TAG, "нет сохранённой надписи — работает родной механизм");
       return;
     }
