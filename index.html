@@ -269,7 +269,7 @@ body, html { width: 100%; height: var(--app-h); overflow: hidden; font-family: '
 #stage-prelude-story path { stroke-dasharray: 1 2; stroke-dashoffset: 1; opacity: 0; }
 
 /* ===== РОСЧЕРК ПОД ЗАГОЛОВКОМ ===== */
-#pagePullSvgOverlay { position: fixed; inset: 0; width: 100vw; height: var(--app-h); pointer-events: none;
+#pagePullSvgOverlay { display: none; position: fixed; inset: 0; width: 100vw; height: var(--app-h); pointer-events: none;
   z-index: 9999; overflow: visible; color: #e5c158; }
 #title-flourish-path, #title-climb-path { transition: opacity .45s ease; }
 @keyframes starPulseGlow{0%,100%{opacity:1}50%{opacity:.6}}
@@ -1434,6 +1434,27 @@ function playCoverExit(layer) {
   });
 }
 
+/* После открытия книги обложка больше не нужна — освобождаем её ресурсы:
+   канвасы движка, измерители надписи, висящие rAF рамки. */
+function releaseCoverResources() {
+  ['coverSvgLayer', 'coverBorderLayer'].forEach(function (id) {
+    var l = document.getElementById(id);
+    if (!l) return;
+    if (l.__anim) { try { l.__anim.stop(); } catch (e) {} l.__anim = null; }
+    try { l.innerHTML = ''; } catch (e) {}
+  });
+  try {
+    var mc = window.__magicCover && window.__magicCover.state;
+    if (mc) {
+      if (mc.guardTimer) { clearInterval(mc.guardTimer); mc.guardTimer = null; }
+      mc.started = false;
+    }
+  } catch (e) {}
+  ['magicCoverTitleCvs', 'magicCoverTitle'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el && el.parentElement) el.parentElement.removeChild(el);
+  });
+}
 async function playCoverFarewell() {
   const layer = document.getElementById('coverSvgLayer');
   if (!layer) return;
@@ -2569,10 +2590,10 @@ function __fxContext() {
     __fxCvs.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;height:var(--app-h,100vh);z-index:9999;pointer-events:none;display:block;';
     document.body.appendChild(__fxCvs);
   }
-  var ov = document.getElementById('pagePullSvgOverlay');
-  var r = ov ? ov.getBoundingClientRect() : null;
-  __fxW = Math.max(1, Math.round(r ? r.width : window.innerWidth));
-  __fxH = Math.max(1, Math.round(r ? r.height : window.innerHeight));
+  var de = document.documentElement;
+  var r = de ? de.getBoundingClientRect() : null;
+  __fxW = Math.max(1, Math.round((r && r.width > 1) ? r.width : window.innerWidth));
+  __fxH = Math.max(1, Math.round((r && r.height > 1) ? r.height : window.innerHeight));
   var dpr = Math.min(2, window.devicePixelRatio || 1);
   var bw = Math.round(__fxW * dpr), bh = Math.round(__fxH * dpr);
   if (__fxCvs.width !== bw) __fxCvs.width = bw;
@@ -2585,10 +2606,15 @@ function __fxContext() {
   return c;
 }
 function __fxClear() {
-  if (!__fxCvs || !__fxCvs.isConnected) return;
-  var c = __fxCvs.getContext('2d');
-  c.setTransform(1, 0, 0, 1, 0, 0);
-  c.clearRect(0, 0, __fxCvs.width, __fxCvs.height);
+  if (!__fxCvs) return;
+  if (__fxCvs.isConnected) {
+    var c = __fxCvs.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, __fxCvs.width, __fxCvs.height);
+    if (__fxCvs.parentElement) __fxCvs.parentElement.removeChild(__fxCvs);
+  }
+  __fxCvs = null;
+  __fxW = 0; __fxH = 0;
 }
 function __fxSpark(c, x, y, rGlow, rCore, aGlow, aCore) {
   if (rGlow > 0 && aGlow > 0) {
@@ -2934,7 +2960,7 @@ startBtn.addEventListener('click', async () => {
       updateNav();
       playPageVoice(1);
       setTimeout(playTitleUnderlineFlourish, 500);
-      setTimeout(() => { coverScreen.style.display = 'none'; }, 1300);
+      setTimeout(() => { coverScreen.style.display = 'none'; releaseCoverResources(); }, 1300);
     }, 400);
     return;
   }
@@ -2991,7 +3017,7 @@ startBtn.addEventListener('click', async () => {
         updateNav();
         playPageVoice(1);
         setTimeout(playTitleUnderlineFlourish, 500);
-        setTimeout(() => { coverScreen.style.display = 'none'; }, 1300);
+        setTimeout(() => { coverScreen.style.display = 'none'; releaseCoverResources(); }, 1300);
       }, 400);
     }
   }

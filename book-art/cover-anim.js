@@ -566,6 +566,7 @@
       resolveRun = null;
       var m = mode;
       mode = 'idle';
+      if (m === 'intro' && cvs) { try { cvs.style.display = 'none'; } catch (e) {} }
       if (r) { try { r(); } catch (e) {} }
       emit('done', { kind: m });
     }
@@ -621,7 +622,7 @@
       if (ctx) {
         if (mode === 'intro') paintIntro(now);
         else if (mode === 'exit') { flattenBake(); paintExit(now); }
-        else clearMain();
+        else { clearMain(); if (cvs) cvs.style.display = 'none'; }
       }
     }
     function watchResize() {
@@ -657,6 +658,7 @@
       computeTransform();
       watchResize();
       if (ctx) clearMain();
+      if (cvs) { try { cvs.style.display = 'none'; } catch (e) {} }
       return api;
     }
 
@@ -667,6 +669,7 @@
       if (resolveRun) { var old = resolveRun; resolveRun = null; try { old(); } catch (e) {} }
       if (!cvs) makeCanvas();
       if (!ctx || !items.length) return Promise.resolve();
+      if (cvs) cvs.style.display = 'block';
       computeTransform();
       clearDone();
       var cfg = Object.assign({}, PRESETS[config.preset] || PRESETS.intro, over || {});
@@ -691,6 +694,7 @@
       for (i = 0; i < n; i++) { items[i].et0 = baseT + i * 12; items[i].edur = erase; }
       for (i = 0; i < n; i++) { if (!items[i].done) { bakeItem(items[i]); items[i].done = true; } }
       flattenBake();
+      if (cvs) cvs.style.display = 'block';
       mode = 'exit';
       endAt = baseT + (n - 1) * 12 + erase + 80;
       return new Promise(function (resolve) {
