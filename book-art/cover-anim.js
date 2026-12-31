@@ -74,6 +74,39 @@
     return kids.length;
   }
 
+  /* --- примитивы: дуга/отрезок по прогрессу, без пунктира --- */
+  function geoOf(el) {
+    var tag = el.nodeName.toLowerCase();
+    if (tag === 'line') {
+      return { t: 'line',
+        x1: num(el.getAttribute('x1'), 0), y1: num(el.getAttribute('y1'), 0),
+        x2: num(el.getAttribute('x2'), 0), y2: num(el.getAttribute('y2'), 0) };
+    }
+    if (tag === 'circle') {
+      var r = num(el.getAttribute('r'), 0);
+      if (!(r > 0)) return null;
+      return { t: 'circle', cx: num(el.getAttribute('cx'), 0), cy: num(el.getAttribute('cy'), 0), r: r };
+    }
+    if (tag === 'ellipse') {
+      var rx = num(el.getAttribute('rx'), 0), ry = num(el.getAttribute('ry'), 0);
+      if (!(rx > 0) || !(ry > 0)) return null;
+      return { t: 'ellipse', cx: num(el.getAttribute('cx'), 0), cy: num(el.getAttribute('cy'), 0), rx: rx, ry: ry };
+    }
+    return null;
+  }
+  function strokeGeo(c, g, k) {
+    var TAU = Math.PI * 2;
+    c.beginPath();
+    if (g.t === 'line') {
+      c.moveTo(g.x1, g.y1);
+      c.lineTo(g.x1 + (g.x2 - g.x1) * k, g.y1 + (g.y2 - g.y1) * k);
+    } else if (g.t === 'circle') {
+      c.arc(g.cx, g.cy, g.r, 0, TAU * k);
+    } else if (g.t === 'ellipse') {
+      c.ellipse(g.cx, g.cy, g.rx, g.ry, 0, 0, TAU * k);
+    }
+    c.stroke();
+  }
   /* ---------------- SVG-элемент -> Path2D ---------------- */
 
   function pathOf(el) {
@@ -193,6 +226,7 @@
         el: el,
         stage: String(stage),
         path: path,
+        geo: geoOf(el),
         len: len,
         lw: num(cs.strokeWidth, 1),
         color: stroke,
@@ -246,27 +280,43 @@
       while (dpr > 1 && wpx * hpx * dpr * dpr > 2600000) dpr -= 0.25;
       W = Math.max(1, Math.round(wpx * dpr));
       H = Math.max(1, Math.round(hpx * dpr));
+      var zc = '';
+      try { zc = getComputedStyle(layer).zIndex; } catch (e) {}
+      zc = (zc && zc !== 'auto') ? zc : 3;
+      var lx = (r.left - hr.left - (host.clientLeft || 0)) + 'px';
+      var ly = (r.top - hr.top - (host.clientTop || 0)) + 'px';
+      /* нижний канвас: готовые контуры пекутся сюда насовсем */
+      if (!dCvs) {
+        dCvs = document.createElement('canvas');
+        dCvs.className = 'cover-anim-canvas';
+        dCvs.style.position = 'absolute';
+        dCvs.style.pointerEvents = 'none';
+        dCvs.style.display = 'block';
+        dCvs.style.zIndex = zc;
+        host.appendChild(dCvs);
+      }
+      /* верхний канвас: только то, что рисуется прямо сейчас */
       if (!cvs) {
         cvs = document.createElement('canvas');
         cvs.className = 'cover-anim-canvas';
         cvs.style.position = 'absolute';
         cvs.style.pointerEvents = 'none';
         cvs.style.display = 'block';
-        var z = '';
-        try { z = getComputedStyle(layer).zIndex; } catch (e) {}
-        cvs.style.zIndex = (z && z !== 'auto') ? z : 3;
+        cvs.style.zIndex = zc;
         host.appendChild(cvs);
+      } else if (dCvs.parentElement === cvs.parentElement &&
+                 dCvs.nextElementSibling !== cvs) {
+        cvs.parentElement.insertBefore(dCvs, cvs);
       }
       if (cvs.width !== W) cvs.width = W;
       if (cvs.height !== H) cvs.height = H;
-      cvs.style.left = (r.left - hr.left - (host.clientLeft || 0)) + 'px';
-      cvs.style.top = (r.top - hr.top - (host.clientTop || 0)) + 'px';
-      cvs.style.width = wpx + 'px';
-      cvs.style.height = hpx + 'px';
+      cvs.style.left = lx; cvs.style.top = ly;
+      cvs.style.width = wpx + 'px'; cvs.style.height = hpx + 'px';
       ctx = cvs.getContext('2d');
-      if (!dCvs) dCvs = document.createElement('canvas');
       if (dCvs.width !== W) dCvs.width = W;
       if (dCvs.height !== H) dCvs.height = H;
+      dCvs.style.left = lx; dCvs.style.top = ly;
+      dCvs.style.width = wpx + 'px'; dCvs.style.height = hpx + 'px';
       dctx = dCvs.getContext('2d');
       return true;
     }
@@ -289,6 +339,7 @@
 
     function removeCanvas() {
       if (cvs && cvs.parentElement) cvs.parentElement.removeChild(cvs);
+      if (dCvs && dCvs.parentElement) dCvs.parentElement.removeChild(dCvs);
       cvs = null; ctx = null; dCvs = null; dctx = null;
       W = 0; H = 0;
     }
@@ -317,14 +368,16 @@
         ctx.lineWidth = Math.max(0.01, it.lw);
         ctx.lineCap = it.cap;
         ctx.lineJoin = it.join;
-        if (it.mode === 'draw') {
+        if (it.mode === 'draw' && !it.geo) {
           ctx.setLineDash([it.len, it.len]);
           ctx.lineDashOffset = it.len * (1 - k);
+          ctx.stroke(it.path);
         } else {
           ctx.setLineDash([]);
           ctx.lineDashOffset = 0;
+          if (it.mode === 'draw') strokeGeo(ctx, it.geo, k);
+          else ctx.stroke(it.path);
         }
-        ctx.stroke(it.path);
       }
       ctx.setLineDash([]);
       ctx.lineDashOffset = 0;
@@ -425,17 +478,18 @@
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, W, H);
-      ctx.drawImage(dCvs, 0, 0);
       ctx.setTransform(sx, 0, 0, sy, tx, ty);
       for (var i = 0; i < items.length; i++) {
         var it = items[i];
         if (it.done) continue;
         var p = (now - it.t0) / it.dur;
         if (p <= 0) continue;
-        if (p >= 1) { bakeItem(it); it.done = true; it.prog = 1; paintFull(it); continue; }
+        if (p >= 1) { bakeItem(it); it.done = true; it.prog = 1; continue; }
         it.prog = p;
         paintPartial(it, p);
       }
+      ctx.setLineDash([]);
+      ctx.lineDashOffset = 0;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 1;
     }
@@ -443,16 +497,32 @@
     function frameIntro(now) {
       raf = 0;
       if (!isAlive() || !ctx) { finishRun(); return; }
-      paintIntro(now);
+      try { paintIntro(now); } catch (e) {
+        /* кадр не нарисовался — не оставляем обложку пустой */
+        for (var i = 0; i < items.length; i++) {
+          if (items[i].done) continue;
+          try { bakeItem(items[i]); } catch (e2) {}
+          items[i].done = true; items[i].prog = 1;
+        }
+        finishRun(); return;
+      }
       if (now >= endAt) { finishRun(); return; }
       raf = requestAnimationFrame(frameIntro);
     }
 
-    function paintExit(now) {
+    /* один раз на старте exit: перекинуть запёкшееся в живой слой */
+    function flattenBake() {
+      if (!ctx || !dctx) return;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
       ctx.clearRect(0, 0, W, H);
       ctx.drawImage(dCvs, 0, 0);
+      dctx.setTransform(1, 0, 0, 1, 0, 0);
+      dctx.globalAlpha = 1;
+      dctx.clearRect(0, 0, W, H);
+    }
+    function paintExit(now) {
       ctx.setTransform(sx, 0, 0, sy, tx, ty);
       ctx.globalCompositeOperation = 'destination-out';
       for (var i = 0; i < items.length; i++) {
@@ -466,9 +536,15 @@
         ctx.lineWidth = Math.max(0.01, it.lw) + 0.2;
         ctx.lineCap = it.cap;
         ctx.lineJoin = it.join;
-        ctx.setLineDash([it.len, it.len]);
-        ctx.lineDashOffset = -it.len * EASE(p);
-        ctx.stroke(it.path);
+        if (it.geo) {
+          ctx.setLineDash([]);
+          ctx.lineDashOffset = 0;
+          strokeGeo(ctx, it.geo, EASE(p));
+        } else {
+          ctx.setLineDash([it.len, it.len]);
+          ctx.lineDashOffset = -it.len * EASE(p);
+          ctx.stroke(it.path);
+        }
       }
       ctx.setLineDash([]);
       ctx.lineDashOffset = 0;
@@ -520,10 +596,13 @@
       var nH = Math.max(1, Math.round(hpx * dpr));
       dbg('resize', oldW + 'x' + oldH + ' -> ' + nW + 'x' + nH + ' mode=' + mode);
       if (nW === oldW && nH === oldH) {
-        cvs.style.left = (rr.left - hr.left - (host.clientLeft || 0)) + 'px';
-        cvs.style.top = (rr.top - hr.top - (host.clientTop || 0)) + 'px';
-        cvs.style.width = wpx + 'px';
-        cvs.style.height = hpx + 'px';
+        var lx2 = (rr.left - hr.left - (host.clientLeft || 0)) + 'px';
+        var ly2 = (rr.top - hr.top - (host.clientTop || 0)) + 'px';
+        [cvs, dCvs].forEach(function (c) {
+          if (!c) return;
+          c.style.left = lx2; c.style.top = ly2;
+          c.style.width = wpx + 'px'; c.style.height = hpx + 'px';
+        });
         return;
       }
       makeCanvas();
@@ -541,13 +620,8 @@
       }
       if (ctx) {
         if (mode === 'intro') paintIntro(now);
-        else if (mode === 'exit') paintExit(now);
-        else if (dCvs) {
-          ctx.setTransform(1, 0, 0, 1, 0, 0);
-          ctx.globalAlpha = 1;
-          ctx.clearRect(0, 0, W, H);
-          ctx.drawImage(dCvs, 0, 0);
-        }
+        else if (mode === 'exit') { flattenBake(); paintExit(now); }
+        else clearMain();
       }
     }
     function watchResize() {
@@ -616,6 +690,7 @@
       var n = items.length, i;
       for (i = 0; i < n; i++) { items[i].et0 = baseT + i * 12; items[i].edur = erase; }
       for (i = 0; i < n; i++) { if (!items[i].done) { bakeItem(items[i]); items[i].done = true; } }
+      flattenBake();
       mode = 'exit';
       endAt = baseT + (n - 1) * 12 + erase + 80;
       return new Promise(function (resolve) {

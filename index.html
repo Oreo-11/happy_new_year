@@ -2552,14 +2552,59 @@ function getCurrentVisiblePageElement(bookRect) {
   return null;
 }
 
+/* ===== Канвас для золотой нити и росчерка =====
+   Нить и росчерк раньше каждый кадр меняли d и stroke-dashoffset у полноэкранного
+   SVG — браузер заново растеризовал весь слой (та же болезнь, что у обложки).
+   Теперь SVG-пути — только измерители (getTotalLength/getPointAtLength),
+   а рисуем в отдельный canvas поверх книги. */
+var __fxCvs = null, __fxW = 0, __fxH = 0, __fxInk = '#e5c158';
+try {
+  var __ovEl = document.getElementById('pagePullSvgOverlay');
+  if (__ovEl) __fxInk = getComputedStyle(__ovEl).color || __fxInk;
+} catch (e) {}
+function __fxContext() {
+  if (!__fxCvs || !__fxCvs.isConnected) {
+    __fxCvs = document.createElement('canvas');
+    __fxCvs.id = 'threadFxCanvas';
+    __fxCvs.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;height:var(--app-h,100vh);z-index:9999;pointer-events:none;display:block;';
+    document.body.appendChild(__fxCvs);
+  }
+  var ov = document.getElementById('pagePullSvgOverlay');
+  var r = ov ? ov.getBoundingClientRect() : null;
+  __fxW = Math.max(1, Math.round(r ? r.width : window.innerWidth));
+  __fxH = Math.max(1, Math.round(r ? r.height : window.innerHeight));
+  var dpr = Math.min(2, window.devicePixelRatio || 1);
+  var bw = Math.round(__fxW * dpr), bh = Math.round(__fxH * dpr);
+  if (__fxCvs.width !== bw) __fxCvs.width = bw;
+  if (__fxCvs.height !== bh) __fxCvs.height = bh;
+  var c = __fxCvs.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, __fxW, __fxH);
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  return c;
+}
+function __fxClear() {
+  if (!__fxCvs || !__fxCvs.isConnected) return;
+  var c = __fxCvs.getContext('2d');
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, __fxCvs.width, __fxCvs.height);
+}
+function __fxSpark(c, x, y, rGlow, rCore, aGlow, aCore) {
+  if (rGlow > 0 && aGlow > 0) {
+    c.globalAlpha = aGlow; c.fillStyle = __fxInk;
+    c.beginPath(); c.arc(x, y, rGlow, 0, Math.PI * 2); c.fill();
+  }
+  if (rCore > 0 && aCore > 0) {
+    c.globalAlpha = aCore; c.fillStyle = '#ffffff';
+    c.beginPath(); c.arc(x, y, rCore, 0, Math.PI * 2); c.fill();
+  }
+  c.globalAlpha = 1;
+}
 function playTitleUnderlineFlourish() {
   const climbPath = document.getElementById('title-climb-path');
   const flourishPath = document.getElementById('title-flourish-path');
-  const restingStar = document.getElementById('title-resting-star');
-  const sparkGlow = document.getElementById('pull-spark-glow');
-  const sparkCore = document.getElementById('pull-spark-core');
   if (!climbPath || !flourishPath) return;
-
   const bookEl = document.querySelector('.book-container') || coverScreen;
   const bookRect = bookEl.getBoundingClientRect();
   const activePage = getCurrentVisiblePageElement(bookRect);
@@ -2567,7 +2612,6 @@ function playTitleUnderlineFlourish() {
                  (activePage && activePage.querySelector('#wishRitualBox')) ||
                  nextBtn.classList.contains('hidden');
   if (isLast) { hideTitleFlourish(); return; }
-
   const searchRoot = activePage || bookEl;
   const headings = Array.from(searchRoot.querySelectorAll('h1, h2, .story-title, .chapter-title, .page-title'));
   let targetRect = null;
@@ -2579,7 +2623,6 @@ function playTitleUnderlineFlourish() {
     if (r.width > 20 && r.height > 8 && r.top >= bookRect.top && r.bottom <= bookRect.bottom) { targetRect = r; break; }
   }
   if (!targetRect) { hideTitleFlourish(); return; }
-
   const startX = bookRect.left + 14;
   const startY = bookRect.bottom - 14;
   const cx = targetRect.left + targetRect.width / 2;
@@ -2589,57 +2632,77 @@ function playTitleUnderlineFlourish() {
   const rightTitleX = cx + halfW;
   const dClimb = `M ${startX} ${startY} C ${startX - 8} ${startY - (startY - cy) * 0.45}, ${startX + 12} ${cy + (startY - cy) * 0.25}, ${leftTitleX} ${cy}`;
   const dFlourish = `M ${leftTitleX} ${cy} C ${cx - halfW * 0.3} ${cy + 5}, ${cx + halfW * 0.3} ${cy - 4}, ${rightTitleX} ${cy} C ${rightTitleX + 12} ${cy + 2}, ${rightTitleX + 6} ${cy + 11}, ${cx + 28} ${cy + 9} C ${cx} ${cy + 8}, ${cx - 28} ${cy + 8}, ${cx - 34} ${cy + 12} C ${cx - 38} ${cy + 15}, ${cx - 18} ${cy + 17}, ${cx} ${cy + 9}`;
+  /* SVG-пути только измеряют, на экране их нет — всё рисуется на канвасе */
   climbPath.setAttribute('d', dClimb);
   flourishPath.setAttribute('d', dFlourish);
+  climbPath.style.opacity = '0';
+  flourishPath.style.opacity = '0';
+  const restingStar = document.getElementById('title-resting-star');
+  if (restingStar) restingStar.style.opacity = '0';
   const climbLen = climbPath.getTotalLength();
   const flourishLen = flourishPath.getTotalLength();
   const tClimb = 1100, tFlourish = 1400, total = tClimb + tFlourish;
-    if (document.body.hasAttribute("data-gate-open")) {
-    climbPath.style.strokeDasharray = '0.35 2';
-    climbPath.style.strokeDashoffset = '0.35';
-    climbPath.style.opacity = '0.85';
-  }
-  flourishPath.style.strokeDasharray = '1 2'; flourishPath.style.strokeDashoffset = '1'; flourishPath.style.opacity = '0';
-  if (restingStar) restingStar.style.opacity = '0';
-
   const t0 = performance.now();
   const easeOutCubic = x => 1 - Math.pow(1 - x, 3);
   const easeInOutSine = x => -(Math.cos(Math.PI * x) - 1) / 2;
-
+  const c = __fxContext();
+  const CW = __fxW, CH = __fxH;
+  const pClimb = new Path2D(dClimb);
+  const pFlourish = new Path2D(dFlourish);
+  const pStar = new Path2D('M 0 -5 Q 0 0 5 0 Q 0 0 0 5 Q 0 0 -5 0 Q 0 0 0 -5 Z');
   function step(now) {
     const el = now - t0;
+    c.clearRect(0, 0, CW, CH);
+    c.strokeStyle = __fxInk;
     if (el <= tClimb) {
       const p = easeInOutSine(Math.min(el / tClimb, 1));
-      climbPath.style.strokeDashoffset = String(0.35 - p * 1.35);
+      c.globalAlpha = 0.85;
+      c.lineWidth = 1.2;
+      c.setLineDash([climbLen * 0.35, climbLen * 2]);
+      c.lineDashOffset = climbLen * (0.35 - p * 1.35);
+      c.stroke(pClimb);
+      c.setLineDash([]);
+      c.lineDashOffset = 0;
       const pt = climbPath.getPointAtLength(Math.min(p * 1.15, 1) * climbLen);
-      sparkGlow.setAttribute('cx', pt.x); sparkGlow.setAttribute('cy', pt.y);
-      sparkCore.setAttribute('cx', pt.x); sparkCore.setAttribute('cy', pt.y);
-      sparkGlow.style.opacity = '0.55'; sparkCore.style.opacity = '0.9';
+      __fxSpark(c, pt.x, pt.y, 5.5, 2, 0.55, 0.9);
     } else {
       const fRaw = Math.min((el - tClimb) / tFlourish, 1);
       const p = easeOutCubic(fRaw);
-      climbPath.style.opacity = String(Math.max(0, 0.85 * (1 - fRaw * 2.5)));
-      flourishPath.style.opacity = '0.9';
-      flourishPath.style.strokeDashoffset = String(1 - p);
+      c.globalAlpha = 0.9;
+      c.lineWidth = 1.35;
+      c.setLineDash([flourishLen, flourishLen]);
+      c.lineDashOffset = flourishLen * (1 - p);
+      c.stroke(pFlourish);
+      c.setLineDash([]);
+      c.lineDashOffset = 0;
       const pt = flourishPath.getPointAtLength(p * flourishLen);
-      sparkGlow.setAttribute('cx', pt.x); sparkGlow.setAttribute('cy', pt.y);
-      sparkCore.setAttribute('cx', pt.x); sparkCore.setAttribute('cy', pt.y);
-      if (fRaw > 0.75 && restingStar) {
-        restingStar.setAttribute('transform', `translate(${cx}, ${cy + 9})`);
-        restingStar.style.opacity = String((fRaw - 0.75) / 0.25);
+      __fxSpark(c, pt.x, pt.y, 5.5, 2, 0.55, 0.9);
+      if (fRaw > 0.75) {
+        c.save();
+        c.translate(cx, cy + 9);
+        c.globalAlpha = (fRaw - 0.75) / 0.25;
+        c.fillStyle = '#fffdf2';
+        c.fill(pStar);
+        c.lineWidth = 0.8;
+        c.strokeStyle = __fxInk;
+        c.stroke(pStar);
+        c.restore();
       }
     }
+    c.globalAlpha = 1;
     if (el < total) { titleFlourishAnimId = requestAnimationFrame(step); }
-    else { climbPath.style.opacity = '0'; sparkGlow.style.opacity = '0'; sparkCore.style.opacity = '0'; playGentleMagicChime(false); }
+    else { __fxClear(); playGentleMagicChime(false); }
   }
   if (titleFlourishAnimId) cancelAnimationFrame(titleFlourishAnimId);
   titleFlourishAnimId = requestAnimationFrame(step);
 }
+
 function hideTitleFlourish() {
   if (titleFlourishAnimId) cancelAnimationFrame(titleFlourishAnimId);
   ['title-climb-path','title-flourish-path','title-resting-star','pull-spark-glow','pull-spark-core'].forEach(id => {
     const el = document.getElementById(id); if (el) el.style.opacity = '0';
   });
+  __fxClear();
 }
 
 /* Росчерк рисуется в fixed-слое поверх книги: при прокрутке страницы или resize прячем его, чтобы он не отрывался от заголовка. */
@@ -2661,8 +2724,7 @@ function playThreadPagePull(onPull) {
   isThreadPullingPage = true;
   hideTitleFlourish();
   const pathEl = document.getElementById('page-pull-path');
-  const sparkGlow = document.getElementById('pull-spark-glow');
-  const sparkCore = document.getElementById('pull-spark-core');
+  if (pathEl) pathEl.style.opacity = '0';   /* SVG-нить скрыта — рисуем на канвасе */
   const btnRect = nextBtn.getBoundingClientRect();
   const bx = btnRect.left + btnRect.width / 2;
   const by = btnRect.top + btnRect.height / 2;
@@ -2729,59 +2791,64 @@ function playThreadPagePull(onPull) {
   const tDrawEnd = 1850, tStrainEnd = 3200, tTotalEnd = 3900;
   let triggered = false;
   const t0 = performance.now();
-  pathEl.style.opacity = '1';
-  pathEl.style.strokeDasharray = '1 2';
-  pathEl.style.strokeDashoffset = '1';
   const easeInOutSine = x => -(Math.cos(Math.PI * x) - 1) / 2;
   const drawSegs = segsFor(0, 0, 0);
   const drawSample = polySample(drawSegs, 8);
-  let lastD = '';
-  function setD(d) { if (d !== lastD) { lastD = d; pathEl.setAttribute('d', d); } }
-  function setSpark(x, y) { sparkGlow.setAttribute('cx', x); sparkGlow.setAttribute('cy', y); sparkCore.setAttribute('cx', x); sparkCore.setAttribute('cy', y); }
-  setD(pathD(drawSegs));
+  const drawLen = Math.max(1, drawSample.total);
+  const drawPath = new Path2D(pathD(drawSegs));
+  const c = __fxContext();
+  const CW = __fxW, CH = __fxH;
   function step(now) {
     const el = now - t0;
+    c.clearRect(0, 0, CW, CH);
+    c.strokeStyle = __fxInk;
+    c.lineWidth = 1.5;
     if (el <= tDrawEnd) {
       const p = easeInOutSine(Math.min(el / tDrawEnd, 1));
-      pathEl.style.strokeDashoffset = String(1 - p);
+      c.globalAlpha = 1;
+      c.setLineDash([drawLen, drawLen]);
+      c.lineDashOffset = drawLen * (1 - p);
+      c.stroke(drawPath);
+      c.setLineDash([]);
+      c.lineDashOffset = 0;
       const pt = pointAt(drawSample, p);
-      setSpark(pt[0], pt[1]);
-      sparkGlow.style.opacity = '0.6'; sparkCore.style.opacity = '0.95';
+      __fxSpark(c, pt[0], pt[1], 5.5, 2, 0.6, 0.95);
     } else if (el <= tStrainEnd) {
       const sRaw = (el - tDrawEnd) / (tStrainEnd - tDrawEnd);
       const strain = sRaw < 0.35 ? Math.sin((sRaw / 0.35) * Math.PI * 0.75) * 0.55 : 0.38 + easeInOutSine((sRaw - 0.35) / 0.65) * 0.62;
       const tremor = Math.sin(now * 0.055) * (strain * 7.5);
       const segs = segsFor(strain, tremor, 0);
-      setD(pathD(segs));
-      pathEl.style.strokeDashoffset = '0';
+      c.globalAlpha = 1;
+      c.stroke(new Path2D(pathD(segs)));
       const tip = segs[segs.length - 1][3];
-      setSpark(tip[0], tip[1]);
-      sparkGlow.setAttribute('r', String(5.5 + strain * 3.5));
+      __fxSpark(c, tip[0], tip[1], 5.5 + strain * 3.5, 2, 0.6, 0.95);
     } else if (el <= tTotalEnd) {
       if (!triggered) { triggered = true; if (onPull) onPull(); }
       const wRaw = Math.min((el - tStrainEnd) / (tTotalEnd - tStrainEnd), 1);
       const whip = 1 - Math.pow(1 - wRaw, 3.5);
       const segs = segsFor(1 - whip * 0.8, 0, whip);
-      setD(pathD(segs));
-      pathEl.style.strokeDashoffset = String(whip);
-      pathEl.style.opacity = String(1 - wRaw * 0.85);
-      const pt = pointAt(polySample(segs, 6), 1 - whip);
-      setSpark(pt[0], pt[1]);
-      sparkGlow.setAttribute('r', '5.5');
-      sparkGlow.style.opacity = String(0.6 * (1 - wRaw));
-      sparkCore.style.opacity = String(0.95 * (1 - wRaw));
+      const sample = polySample(segs, 6);
+      const L = Math.max(1, sample.total);
+      c.globalAlpha = Math.max(0, 1 - wRaw * 0.85);
+      c.setLineDash([L, L]);
+      c.lineDashOffset = whip * L;
+      c.stroke(new Path2D(pathD(segs)));
+      c.setLineDash([]);
+      c.lineDashOffset = 0;
+      const pt = pointAt(sample, 1 - whip);
+      __fxSpark(c, pt[0], pt[1], 5.5, 2, 0.6 * (1 - wRaw), 0.95 * (1 - wRaw));
     }
+    c.globalAlpha = 1;
     if (el < tTotalEnd) { requestAnimationFrame(step); }
     else {
-      pathEl.style.opacity = '0';
-      sparkGlow.style.opacity = '0';
-      sparkCore.style.opacity = '0';
+      __fxClear();
       isThreadPullingPage = false;
       setTimeout(() => playTitleUnderlineFlourish(), 550);
     }
   }
   requestAnimationFrame(step);
 }
+
 /* ===== ФЛИП ===== */
 function flipPage() {
   hideTitleFlourish();
@@ -3646,6 +3713,33 @@ window.BgMusic = (function () {
     var n = 0, t = setInterval(function () { if (tick() || ++n > 20) clearInterval(t); }, 150);
   }
   try { window.addEventListener("load", tick); } catch (e) {}
+})();
+</script>
+<script data-dbg-hud="1">
+(function(){
+  if (!/[?&]dbg=1/.test(location.search)) return;
+  var errs=[];
+  window.addEventListener("error", function(e){ errs.push(String(e.message||"err").slice(0,90)); });
+  var box=document.createElement("div");
+  box.style.cssText="position:fixed;left:0;top:0;right:0;z-index:2147483647;padding:4px 6px;background:rgba(0,0,0,.82);color:#9f9;font:10px/1.35 ui-monospace,monospace;white-space:pre-wrap;pointer-events:none";
+  document.body.appendChild(box);
+  function vis(e){ if(!e) return "нет"; var s=getComputedStyle(e), r=e.getBoundingClientRect(); return s.visibility.slice(0,3)+"/"+s.opacity+" "+Math.round(r.width)+"x"+Math.round(r.height)+" z"+s.zIndex; }
+  function anc(e){ var a=e.parentElement, o=[]; while(a && a!==document.documentElement){ var s=getComputedStyle(a); if(s.visibility==="hidden"||s.opacity==="0"||s.display==="none") o.push((a.id||a.className||a.tagName)+":"+s.visibility.slice(0,3)+"/"+s.opacity+"/"+s.display); a=a.parentElement; } return o.join(",")||"-"; }
+  function topAt(c){ var r=c.getBoundingClientRect(); if(!(r.width>1)) return "-"; var pe=c.style.pointerEvents; c.style.pointerEvents="auto"; var t=document.elementFromPoint(r.left+r.width/2, r.top+r.height/2); c.style.pointerEvents=pe; return t ? (t.tagName+(t.id?"#"+t.id:"")) : "нет"; }
+  setInterval(function(){
+    var out=[];
+    var cs=document.querySelectorAll(".cover-anim-canvas");
+    for (var i=0;i<cs.length;i++){
+      var c=cs[i], r=c.getBoundingClientRect(), n=-1;
+      try { var d=c.getContext("2d").getImageData(0,0,c.width,c.height).data; n=0; for (var k=3;k<d.length;k+=64) if (d[k]) n++; } catch(e){}
+      out.push("c"+i+" буф "+c.width+"x"+c.height+" экр "+Math.round(r.left)+","+Math.round(r.top)+" "+Math.round(r.width)+"x"+Math.round(r.height)+" z"+getComputedStyle(c).zIndex+" px~"+n+" top:"+topAt(c)+" anc:"+anc(c));
+    }
+    out.push("svg "+vis(document.getElementById("coverSvgLayer"))+" | рамка "+vis(document.getElementById("coverBorderLayer")));
+    var scr=document.getElementById("coverScreen");
+    out.push("гейт:"+document.body.hasAttribute("data-gate-open")+" | "+(scr?scr.className:"-"));
+    out.push("errs:"+(errs.length?errs.slice(-2).join(" | "):"-"));
+    box.textContent=out.join("\n");
+  }, 500);
 })();
 </script>
 </body>
