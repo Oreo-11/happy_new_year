@@ -184,6 +184,7 @@ function letteringNow() {
       if (!svg.isConnected) continue;
       if (svg.id === "magicCoverTitle") continue;
       if (svg.closest && svg.closest("#magicCoverTitle")) continue;
+      if (svg.__anim) continue;
       if (svg.querySelector && svg.querySelector("#coverWriteRect")) continue;
 
       var key = (svg.id || "") + " " + (svg.getAttribute("class") || "");
@@ -582,7 +583,7 @@ function letteringNow() {
   /* --------------------------------------------- точки контура обложки ---- */
 
   var PT_TAGS = "path, circle, ellipse, line, polyline, polygon, rect";
-  var MAX_PTS = 16000;
+  var MAX_PTS = 4000;
 
   function inkSvgs(m) {
     var host = state.host, out = [];
@@ -646,7 +647,7 @@ function letteringNow() {
       var len = 0;
       try { len = el.getTotalLength(); } catch (e) { len = 0; }
       if (!(len > 0)) continue;
-      var n = Math.max(3, Math.min(500, Math.ceil(len / 5)));
+      var n = Math.max(3, Math.min(80, Math.ceil(len / 14)));
       for (var j = 0; j <= n; j++) {
         var p;
         try { p = el.getPointAtLength(len * j / n); } catch (e) { break; }
@@ -880,8 +881,11 @@ function letteringNow() {
     var cssL = gl + (x0 - vb[0]) * scale;
     var cssT = gt + (y0 - vb[1]) * scale;
     var cssW = Math.max(4, wU * scale), cssH = Math.max(4, hU * scale);
-    var dpr = Math.min(2, window.devicePixelRatio || 1);
-    while (dpr > 1 && cssW * cssH * dpr * dpr > 2200000) dpr -= 0.25;
+    var coarse = false;
+    try { coarse = (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) || (window.innerWidth || 999) <= 900; } catch (e) {}
+    var maxDpr = coarse ? 1.5 : 2, maxPx = coarse ? 900000 : 1600000;
+    var dpr = Math.min(maxDpr, window.devicePixelRatio || 1);
+    while (dpr > 1 && cssW * cssH * dpr * dpr > maxPx) dpr -= 0.25;
     var cw = Math.max(1, Math.round(cssW * dpr));
     var ch = Math.max(1, Math.round(cssH * dpr));
     if (cvs.width !== cw) cvs.width = cw;
@@ -924,6 +928,7 @@ function letteringNow() {
     c.lineJoin = "round";
     var plan = state.plan;
     var t = plan ? (now - plan.t0) : 0;
+    var dashOn = false;
     for (var i = 0; i < state.p2d.length; i++) {
       var path = state.p2d[i];
       if (!path) continue;
@@ -934,12 +939,14 @@ function letteringNow() {
         p = local >= 1 ? 1 : (0.5 - Math.cos(Math.PI * local) / 2);
       }
       var L = state.lens[i] || 1000;
-      if (p >= 1) { c.setLineDash([]); c.lineDashOffset = 0; }
-      else { c.setLineDash([L, L]); c.lineDashOffset = L * (1 - p); }
+      if (p >= 1) {
+        if (dashOn) { c.setLineDash([]); c.lineDashOffset = 0; dashOn = false; }
+      } else {
+        c.setLineDash([L, L]); c.lineDashOffset = L * (1 - p); dashOn = true;
+      }
       c.stroke(path);
     }
-    c.setLineDash([]);
-    c.lineDashOffset = 0;
+    if (dashOn) { c.setLineDash([]); c.lineDashOffset = 0; }
     c.setTransform(1, 0, 0, 1, 0, 0);
   }
   function playPaths(ms) {
@@ -961,20 +968,22 @@ function letteringNow() {
     var t0 = performance.now();
     var end = (m - 1) * stagger + dur;
     var seq = ++state.seq;
+    if (state.rafId) { try { cancelAnimationFrame(state.rafId); } catch (e) {} state.rafId = 0; }
     state.plan = { t0: t0, dur: dur, delay: delay, end: end };
     var lastPaintAt = 0;
     function frame() {
-      if (seq !== state.seq) return;
+      if (seq !== state.seq) { state.rafId = 0; return; }
       var now = performance.now();
       if (now - t0 < end) {
         if (now - lastPaintAt >= 28) { lastPaintAt = now; paintCanvas(now); }
-        requestAnimationFrame(frame);
+        state.rafId = requestAnimationFrame(frame);
       } else {
+        state.rafId = 0;
         state.plan = null;
         paintCanvas(now);
       }
     }
-    requestAnimationFrame(frame);
+    state.rafId = requestAnimationFrame(frame);
   }
 
   function dueAt() { return state.t0 + Math.max(0, state.total - state.drawMs); }
@@ -1045,9 +1054,9 @@ function letteringNow() {
         if (!state.target) buildTarget(hostMetrics());
         if (state.target) layout();
       }
-      if (state.done) {
+      if (state.done && !state.plan) {
         if (!state.doneAt) state.doneAt = t;
-        if (t - state.doneAt > 1200) {
+        if (t - state.doneAt > 200) {
           clearInterval(state.guardTimer);
           state.guardTimer = null;
           return;

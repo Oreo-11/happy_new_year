@@ -147,6 +147,15 @@ body, html { width: 100%; height: var(--app-h); overflow: hidden; font-family: '
   transform-style: preserve-3d; transition: transform 1.25s cubic-bezier(.645,.045,.355,1); contain: layout style; }
 .page.turned { transform: rotateY(-180deg); }
 .page.page-off, .page.page-off * { animation-play-state: paused !important; }
+.page.page-off { content-visibility: hidden; }
+@media (max-width: 1100px), (pointer: coarse) {
+  .cover-screen { transform-style: flat !important; transition: transform 0.65s cubic-bezier(.4, 0, .2, 1), opacity 0.55s ease !important; }
+  .cover-screen.turned-cover { transform: translate3d(-12%, 0, 0) scale(0.98) !important; opacity: 0 !important; }
+  .book-container { transform-style: flat !important; }
+  .page { transform-style: flat !important; transition: transform 0.65s cubic-bezier(.4, 0, .2, 1), opacity 0.55s ease !important; }
+  .page.turned { transform: translate3d(-100%, 0, 0) !important; opacity: 0; }
+  .page-back { display: none !important; }
+}
 .page.is-turning { will-change: transform; }
 .page-front, .page-back { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden;
   background: radial-gradient(ellipse at 50% 50%, #fbf8f0 0%, var(--paper-bg) 75%, var(--paper-edge) 100%);
@@ -1436,7 +1445,17 @@ function playCoverExit(layer) {
 
 /* После открытия книги обложка больше не нужна — освобождаем её ресурсы:
    канвасы движка, измерители надписи, висящие rAF рамки. */
+const IS_MOBILE_PERF = !!(window.matchMedia && (window.matchMedia('(max-width: 1100px)').matches || window.matchMedia('(pointer: coarse)').matches));
 function releaseCoverResources() {
+  try { if (typeof fxAnimId !== 'undefined' && fxAnimId) { cancelAnimationFrame(fxAnimId); fxAnimId = null; } } catch (e) {}
+  try {
+    if (typeof canvasFx !== 'undefined' && canvasFx) {
+      if (typeof ctxFx !== 'undefined' && ctxFx) ctxFx.clearRect(0, 0, canvasFx.width, canvasFx.height);
+      canvasFx.width = 0; canvasFx.height = 0;
+    }
+    if (typeof sparks !== 'undefined' && Array.isArray(sparks)) sparks.length = 0;
+  } catch (e) {}
+  try { if (typeof __fxClear === 'function') __fxClear(); } catch (e) {}
   ['coverSvgLayer', 'coverBorderLayer'].forEach(function (id) {
     var l = document.getElementById(id);
     if (!l) return;
@@ -1447,6 +1466,7 @@ function releaseCoverResources() {
     var mc = window.__magicCover && window.__magicCover.state;
     if (mc) {
       if (mc.guardTimer) { clearInterval(mc.guardTimer); mc.guardTimer = null; }
+      if (mc.rafId) { cancelAnimationFrame(mc.rafId); mc.rafId = null; }
       mc.started = false;
     }
   } catch (e) {}
@@ -1457,21 +1477,24 @@ function releaseCoverResources() {
 }
 async function playCoverFarewell() {
   const layer = document.getElementById('coverSvgLayer');
+  const borderLayer = document.getElementById('coverBorderLayer');
   if (!layer) return;
   if (layer.__farewelling) return;
   layer.__farewelling = true;
+  const exitMs = IS_MOBILE_PERF ? 1100 : 2400;
 
-  /* ── 1. Арт смонтирован через CoverAnim — гасим ЕГО механизмом ── */
-  if (layer.__anim && typeof layer.__anim.exit === 'function') {
-    const anim = layer.__anim;
-    layer.__anim = null;
-    try {
-      await anim.exit({ totalMs: 2400 });
-    } catch (e) {
-      console.warn('[cover] exit failed', e);
-    }
-    try { anim.stop(); } catch (e) {}
+  if ((layer.__anim && typeof layer.__anim.exit === 'function') || (borderLayer && borderLayer.__anim && typeof borderLayer.__anim.exit === 'function')) {
+    const artAnim = layer.__anim; layer.__anim = null;
+    const brAnim = borderLayer && borderLayer.__anim ? borderLayer.__anim : null;
+    if (borderLayer) borderLayer.__anim = null;
+    const tasks = [];
+    if (artAnim && typeof artAnim.exit === 'function') tasks.push(artAnim.exit({ totalMs: exitMs }).catch(e => console.warn('[cover] exit failed', e)));
+    if (brAnim && typeof brAnim.exit === 'function') tasks.push(brAnim.exit({ totalMs: exitMs }).catch(() => {}));
+    try { await Promise.all(tasks); } catch (e) {}
+    try { if (artAnim) artAnim.stop(); } catch (e) {}
+    try { if (brAnim) brAnim.stop(); } catch (e) {}
     layer.innerHTML = '';
+    if (borderLayer) borderLayer.innerHTML = '';
     layer.dataset.farewell = 'done';
     layer.__farewelling = false;
     return;
@@ -2046,7 +2069,7 @@ function playCoverTitleWrite(opts) {
 /* =========================================================
    ТЕМА: применение к документу
    ========================================================= */
-function applyTheme(t) {
+function applyTheme(t, opts) {
   t = t || {};
   const b = document.body;
   b.dataset.cover  = t.cover  || 'velvet';
@@ -2054,20 +2077,13 @@ function applyTheme(t) {
   b.dataset.button = t.button || 'ivory';
   b.dataset.border = t.border || 'ornament';
   b.dataset.corner = t.corner || 'snowflake';
-  // шрифт заголовка обложки (CSS-переменная для #coverTitleText)
-  document.documentElement.style.setProperty(
-    '--cover-font',
-    t.coverTextFont || "'Playfair Display', serif"
-  );
-  // цвет SVG-рамки: пусто = авто (--frame-color)
+  document.documentElement.style.setProperty('--cover-font', t.coverTextFont || "'Playfair Display', serif");
   if (t.borderColor) {
     document.documentElement.style.setProperty('--border-svg-color', t.borderColor);
-    renderCoverBorder();
   } else {
     document.documentElement.style.removeProperty('--border-svg-color');
-    renderCoverBorder();
   }
-  
+  if (!opts || !opts.skipCover) renderCoverBorder();
 }
 
 /* =========================================================
@@ -2176,27 +2192,35 @@ function renderPage(p, n, data) {
   el.innerHTML =
     `<div class="page-front"><div class="page-inner" data-border="${th.border || 'none'}">${inner}<div class="page-frame">${cornerSvg}</div></div></div>` +
     `<div class="page-back"></div>`;
-    if (th.border && !BASE_BORDERS.includes(th.border)) {
-    const frame = el.querySelector('.page-frame');
-    if (frame) {
-      loadBorderSvg(th.border).then(svg => {
-        if (!svg || !frame.isConnected) return;
-        frame.insertAdjacentHTML('afterbegin',
-          (function(x){var m=x.replace(/<svg\b/, '<svg class="br-svg"');if(!/preserveAspectRatio\s*=/i.test(m.slice(0,600)))m=m.replace(/<svg\b/,'<svg preserveAspectRatio="none"');return m;})(svg));
-      });
-    }
+  if (th.border && !BASE_BORDERS.includes(th.border)) {
+    el.dataset.borderSvg = th.border;
   }
 
   return el;
 }
 
+function hydratePageBorder(el) {
+  if (!el || el.dataset.borderLoaded) return;
+  const bid = el.dataset.borderSvg;
+  if (!bid) return;
+  el.dataset.borderLoaded = '1';
+  const frame = el.querySelector('.page-frame');
+  if (!frame) return;
+  loadBorderSvg(bid).then(svg => {
+    if (!svg || !frame.isConnected) return;
+    frame.insertAdjacentHTML('afterbegin',
+      (function(x){var m=x.replace(/<svg\b/, '<svg class="br-svg"');if(!/preserveAspectRatio\s*=\s*/i.test(m.slice(0,600)))m=m.replace(/<svg\b/,'<svg preserveAspectRatio="none"');return m;})(svg));
+  });
+}
 
-function renderBook() {
-    if (!document.body.hasAttribute("data-gate-open")) return;
-  applyTheme(STORY_DATA.theme);
-  renderCoverArt();
-
-  renderCoverBorder();
+function renderBook(opts) {
+  if (!document.body.hasAttribute("data-gate-open")) return;
+  opts = opts || {};
+  applyTheme(STORY_DATA.theme, { skipCover: !!opts.skipCover });
+  if (!opts.skipCover) {
+    renderCoverArt();
+    renderCoverBorder();
+  }
   // Обложка — заголовок
   const lbl = document.getElementById('coverStartLabel');
   if (lbl) lbl.textContent = STORY_DATA.coverStartLabel || 'ОТКРЫТЬ СКАЗКУ';
@@ -2221,15 +2245,21 @@ function renderBook() {
   if (currentPageIndex > pages.length - 1) {
     currentPageIndex = Math.max(0, pages.length - 1);
   }
-  if (currentPageIndex > 0) {
-    pages.forEach((el, i) => {
-      if (i < currentPageIndex) {
-        el.classList.add('turned');
-        el.style.zIndex = '1';
-        el.style.visibility = 'hidden'; el.classList.add('page-off');
-      }
-    });
-  }
+  pages.forEach((el, i) => {
+    if (i < currentPageIndex) {
+      el.classList.add('turned');
+      el.style.zIndex = '1';
+      el.style.visibility = 'hidden';
+      el.classList.add('page-off');
+    } else if (i > currentPageIndex + 1) {
+      el.style.visibility = 'hidden';
+      el.classList.add('page-off');
+    } else {
+      el.style.visibility = '';
+      el.classList.remove('page-off');
+      hydratePageBorder(el);
+    }
+  });
 
   const wasRevealed = isPoemRevealed;
   if (document.getElementById('poemDynamicContainer')) {
@@ -2275,27 +2305,54 @@ function stopPageVoice() {
   }
 }
 
+function preloadPageVoice(pageNumber) {
+  const pageData = PAGES_DATA[pageNumber - 1];
+  if (!pageData) return null;
+  const url = pageAudioUrl(pageData);
+  if (!url) return null;
+  if (!voiceAudioCache[url]) {
+    const aud = new Audio(url);
+    aud.preload = 'auto';
+    try { aud.load(); } catch (e) {}
+    voiceAudioCache[url] = aud;
+  }
+  return voiceAudioCache[url];
+}
+
+function armPageVoice(pageNumber) {
+  if (bookAudioMuted) return;
+  const aud = preloadPageVoice(pageNumber);
+  if (!aud) return;
+  try {
+    aud.muted = true;
+    const pr = aud.play();
+    if (pr && typeof pr.then === 'function') {
+      pr.then(function () {
+        try { aud.pause(); aud.currentTime = 0; } catch (e) {}
+        aud.muted = false;
+      }).catch(function () { aud.muted = false; });
+    } else {
+      aud.muted = false;
+    }
+  } catch (e) { aud.muted = false; }
+}
+
 function playPageVoice(pageNumber) {
   stopPageVoice();
   if (bookAudioMuted) return;
 
   const pageData = PAGES_DATA[pageNumber - 1] || {};
-  const url = pageAudioUrl(pageData);
-  if (!url) return;
+  const aud = preloadPageVoice(pageNumber);
+  if (!aud) return;
 
-  if (!voiceAudioCache[url]) {
-    const aud = new Audio(url);
-    aud.preload = 'auto';
-    voiceAudioCache[url] = aud;
-  }
-  const aud = voiceAudioCache[url];
-  /* скорость озвучки как в оригинале — 1x */
   const speed = 1;
   aud.playbackRate = speed;
   aud.defaultPlaybackRate = speed;
+  aud.muted = false;
   const vol = pageNum(pageData, 'audioVolume', 1);
   aud.volume = (vol >= 0 && vol <= 1) ? vol : 1;
   currentVoiceAudio = aud;
+  preloadPageVoice(pageNumber + 1);
 
   const delay = Math.max(0, pageNum(pageData, 'audioDelay', 0));
   const go = function () {
@@ -2413,7 +2470,7 @@ class Spark {
   }
   draw() { ctxFx.fillStyle = `${this.color}${this.alpha})`; ctxFx.beginPath(); ctxFx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctxFx.fill(); }
 }
-const sparks = Array.from({ length: 24 }, () => new Spark());
+const sparks = Array.from({ length: IS_MOBILE_PERF ? 10 : 24 }, () => new Spark());
 function fxCanRun() {
   if (!document.body.hasAttribute("data-gate-open")) return false;
   if (document.hidden) return false;
@@ -2429,7 +2486,7 @@ function loopFx() {
   var nowFx = performance.now();
   if (!lastFxT) lastFxT = nowFx;
   var dtFx = nowFx - lastFxT;
-  if (dtFx < 30) {
+  if (dtFx < (IS_MOBILE_PERF ? 45 : 30)) {
     fxAnimId = requestAnimationFrame(function () { fxAnimId = null; loopFx(); });
     return;
   }
@@ -2594,7 +2651,10 @@ function __fxContext() {
   var r = de ? de.getBoundingClientRect() : null;
   __fxW = Math.max(1, Math.round((r && r.width > 1) ? r.width : window.innerWidth));
   __fxH = Math.max(1, Math.round((r && r.height > 1) ? r.height : window.innerHeight));
-  var dpr = Math.min(2, window.devicePixelRatio || 1);
+  var dpr = Math.min(IS_MOBILE_PERF ? 1.5 : 2, window.devicePixelRatio || 1);
+  if (IS_MOBILE_PERF && (__fxW * dpr) * (__fxH * dpr) > 900000) {
+    dpr = Math.max(1, Math.sqrt(900000 / Math.max(1, __fxW * __fxH)));
+  }
   var bw = Math.round(__fxW * dpr), bh = Math.round(__fxH * dpr);
   if (__fxCvs.width !== bw) __fxCvs.width = bw;
   if (__fxCvs.height !== bh) __fxCvs.height = bh;
@@ -2676,8 +2736,11 @@ function playTitleUnderlineFlourish() {
   const pClimb = new Path2D(dClimb);
   const pFlourish = new Path2D(dFlourish);
   const pStar = new Path2D('M 0 -5 Q 0 0 5 0 Q 0 0 0 5 Q 0 0 -5 0 Q 0 0 0 -5 Z');
+  let lastFlT = 0;
   function step(now) {
     const el = now - t0;
+    if (IS_MOBILE_PERF && lastFlT && (now - lastFlT) < 26 && el < total) { requestAnimationFrame(step); return; }
+    lastFlT = now;
     c.clearRect(0, 0, CW, CH);
     c.strokeStyle = __fxInk;
     if (el <= tClimb) {
@@ -2824,8 +2887,11 @@ function playThreadPagePull(onPull) {
   const drawPath = new Path2D(pathD(drawSegs));
   const c = __fxContext();
   const CW = __fxW, CH = __fxH;
+  let lastPullT = 0;
   function step(now) {
     const el = now - t0;
+    if (IS_MOBILE_PERF && lastPullT && (now - lastPullT) < 26 && el < tTotalEnd) { requestAnimationFrame(step); return; }
+    lastPullT = now;
     c.clearRect(0, 0, CW, CH);
     c.strokeStyle = __fxInk;
     c.lineWidth = 1.5;
@@ -2882,7 +2948,21 @@ function flipPage() {
   isFlipping = true;
   sfx.init();
   sfx.playPageTurn();
+  const flipMs = IS_MOBILE_PERF ? 680 : 1250;
   const cur = pages[currentPageIndex];
+  const nxt = pages[currentPageIndex + 1];
+  if (nxt) {
+    nxt.classList.remove('page-off');
+    nxt.style.visibility = '';
+    hydratePageBorder(nxt);
+  }
+  const nxt2 = pages[currentPageIndex + 2];
+  if (nxt2) {
+    nxt2.classList.remove('page-off');
+    nxt2.style.visibility = '';
+    hydratePageBorder(nxt2);
+  }
+  preloadPageVoice(currentPageIndex + 2);
   cur.classList.add('is-turning');
   setTimeout(() => {
     cur.style.zIndex = '1';
@@ -2895,13 +2975,14 @@ function flipPage() {
     const curData = PAGES_DATA[currentPageIndex] || {};
     if (curData.type === 'portrait') triggerPortraitAnimation();
     if (curData.type === 'poem') startPoemAnimation();
-  }, 1250);
+  }, flipMs);
   cur.classList.add('turned');
 }
 
 nextBtn.addEventListener('click', () => {
   if (isFlipping || isThreadPullingPage) return;
   if (currentPageIndex >= pages.length - 1) return;
+  armPageVoice(currentPageIndex + 2);
   playThreadPagePull(() => flipPage());
 });
 
@@ -2951,7 +3032,9 @@ startBtn.addEventListener('click', async () => {
     }
   }
   if (chapters.length === 0) {
-    if (fxAnimId) cancelAnimationFrame(fxAnimId);
+    if (fxAnimId) { cancelAnimationFrame(fxAnimId); fxAnimId = null; }
+    const voiceDelay = IS_MOBILE_PERF ? 120 : 350;
+    const hideDelay = IS_MOBILE_PERF ? 700 : 1300;
     flashOverlay.classList.add('active');
     setTimeout(() => {
       coverScreen.classList.add('turned-cover');
@@ -2959,9 +3042,9 @@ startBtn.addEventListener('click', async () => {
       isCoverOpen = true;
       updateNav();
       playPageVoice(1);
-      setTimeout(playTitleUnderlineFlourish, 500);
-      setTimeout(() => { coverScreen.style.display = 'none'; releaseCoverResources(); }, 1300);
-    }, 400);
+      setTimeout(playTitleUnderlineFlourish, IS_MOBILE_PERF ? 320 : 500);
+      setTimeout(() => { coverScreen.style.display = 'none'; releaseCoverResources(); }, hideDelay);
+    }, voiceDelay);
     return;
   }
   let cursorTime = 350;
@@ -3534,6 +3617,16 @@ window.BgMusic = (function () {
       if (window.BgMusic && s.music) {
         try { window.BgMusic.arm(s.music, s.vol); } catch (e) {}
       }
+      if (typeof armPageVoice === 'function') {
+        try { armPageVoice(1); } catch (e) {}
+      }
+      try {
+        var th0 = (data() && data().theme) || {};
+        if (typeof ensureArtPresets === 'function') ensureArtPresets();
+        if (th0.coverBorder && th0.coverBorder !== 'none' && typeof fetchArt === 'function') {
+          fetchArt('./book-art/' + th0.coverBorder + '.svg');
+        }
+      } catch (e) {}
 
       /* кнопка гаснет */
       bar.style.setProperty("transition", "opacity .7s ease", "important");
@@ -3563,7 +3656,7 @@ window.BgMusic = (function () {
         held.length = 0;
 
         /* обложка: рамка + ёлка + заголовок, всё в один тик */
-        try { renderBook(); }            catch (e) { console.error(e); }
+        try { renderBook({ skipCover: true }); } catch (e) { console.error(e); }
         var introPs = [];
         try { introPs.push(renderCoverArt(true)); }    catch (e) { console.error(e); }
         try { introPs.push(renderCoverBorder(true)); } catch (e) { console.error(e); }
@@ -3621,7 +3714,6 @@ window.BgMusic = (function () {
     }, true);
   });
 })();
-</script>
 </script>
 
 <script>

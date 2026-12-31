@@ -277,8 +277,11 @@
       var r = layer.getBoundingClientRect();
       var hr = host.getBoundingClientRect();
       var wpx = Math.max(1, r.width), hpx = Math.max(1, r.height);
-      var dpr = Math.min(2, global.devicePixelRatio || 1);
-      while (dpr > 1 && wpx * hpx * dpr * dpr > 1600000) dpr -= 0.25;
+      var coarse = false;
+      try { coarse = (global.matchMedia && global.matchMedia('(pointer: coarse)').matches) || (global.innerWidth || 999) <= 900; } catch (e) {}
+      var maxDpr = coarse ? 1.5 : 2, maxPx = coarse ? 900000 : 1600000;
+      var dpr = Math.min(maxDpr, global.devicePixelRatio || 1);
+      while (dpr > 1 && wpx * hpx * dpr * dpr > maxPx) dpr -= 0.25;
       W = Math.max(1, Math.round(wpx * dpr));
       H = Math.max(1, Math.round(hpx * dpr));
       var zc = '';
@@ -351,11 +354,14 @@
       dctx.globalAlpha = 1;
       dctx.clearRect(0, 0, W, H);
     }
+    var mainDirty = false;
+    var ctxDash = false;
     function clearMain() {
       if (!ctx) return;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, W, H);
+      mainDirty = false;
     }
 
     /* ---------------- рисование ---------------- */
@@ -372,7 +378,7 @@
           if (mm && mm.length > 1) { it.sampleFail = true; return; }
         }
       } catch (e) {}
-      var n = Math.max(12, Math.min(140, Math.ceil(len / 2.5)));
+      var n = Math.max(10, Math.min(90, Math.ceil(len / 3.2)));
       var pts = [], cum = [], total = 0, prev = null, i, pt, q, dx, dy;
       try {
         for (i = 0; i <= n; i++) {
@@ -445,22 +451,19 @@
         if (it.mode === 'draw' && !it.geo) {
           ensureSample(it);
           if (it.pts && strokeSlice(ctx, it, 0, k)) {
-            ctx.setLineDash([]);
-            ctx.lineDashOffset = 0;
+            if (ctxDash) { ctx.setLineDash([]); ctx.lineDashOffset = 0; ctxDash = false; }
           } else {
             ctx.setLineDash([it.len, it.len]);
             ctx.lineDashOffset = it.len * (1 - k);
+            ctxDash = true;
             ctx.stroke(it.path);
           }
         } else {
-          ctx.setLineDash([]);
-          ctx.lineDashOffset = 0;
+          if (ctxDash) { ctx.setLineDash([]); ctx.lineDashOffset = 0; ctxDash = false; }
           if (it.mode === 'draw') strokeGeo(ctx, it.geo, k);
           else ctx.stroke(it.path);
         }
       }
-      ctx.setLineDash([]);
-      ctx.lineDashOffset = 0;
     }
 
     function paintFull(it) {
@@ -487,8 +490,6 @@
         dctx.lineWidth = Math.max(0.01, it.lw);
         dctx.lineCap = it.cap;
         dctx.lineJoin = it.join;
-        dctx.setLineDash([]);
-        dctx.lineDashOffset = 0;
         dctx.stroke(it.path);
       }
       dctx.globalAlpha = 1;
@@ -556,9 +557,13 @@
     /* ---------------- кадры ---------------- */
 
     function paintIntro(now) {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalAlpha = 1;
-      ctx.clearRect(0, 0, W, H);
+      if (mainDirty) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 1;
+        ctx.clearRect(0, 0, W, H);
+        mainDirty = false;
+      }
+      var hasActive = false;
       ctx.setTransform(sx, 0, 0, sy, tx, ty);
       for (var i = 0; i < items.length; i++) {
         var it = items[i];
@@ -568,9 +573,10 @@
         if (p >= 1) { bakeItem(it); it.done = true; it.prog = 1; continue; }
         it.prog = p;
         paintPartial(it, p);
+        hasActive = true;
       }
-      ctx.setLineDash([]);
-      ctx.lineDashOffset = 0;
+      if (hasActive) mainDirty = true;
+      if (ctxDash) { ctx.setLineDash([]); ctx.lineDashOffset = 0; ctxDash = false; }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 1;
     }
@@ -592,7 +598,16 @@
         }
         finishRun(); return;
       }
-      if (now >= endAt) { finishRun(); return; }
+      if (now >= endAt) {
+        for (var j = 0; j < items.length; j++) {
+          if (!items[j].done) {
+            try { bakeItem(items[j]); } catch (e3) {}
+            items[j].done = true; items[j].prog = 1;
+          }
+        }
+        if (mainDirty) clearMain();
+        finishRun(); return;
+      }
       raf = requestAnimationFrame(frameIntro);
     }
 
@@ -691,12 +706,16 @@
       if (rr.width < 1 || rr.height < 1) return;
       var hr = host.getBoundingClientRect();
       var wpx = Math.max(1, rr.width), hpx = Math.max(1, rr.height);
-      var dpr = Math.min(2, global.devicePixelRatio || 1);
-      while (dpr > 1 && wpx * hpx * dpr * dpr > 1600000) dpr -= 0.25;
+      var coarse = false;
+      try { coarse = (global.matchMedia && global.matchMedia('(pointer: coarse)').matches) || (global.innerWidth || 999) <= 900; } catch (e) {}
+      var maxDpr = coarse ? 1.5 : 2, maxPx = coarse ? 900000 : 1600000;
+      var dpr = Math.min(maxDpr, global.devicePixelRatio || 1);
+      while (dpr > 1 && wpx * hpx * dpr * dpr > maxPx) dpr -= 0.25;
       var nW = Math.max(1, Math.round(wpx * dpr));
       var nH = Math.max(1, Math.round(hpx * dpr));
+      var pw = parseFloat(cvs.style.width) || 0, ph = parseFloat(cvs.style.height) || 0;
       dbg('resize', oldW + 'x' + oldH + ' -> ' + nW + 'x' + nH + ' mode=' + mode);
-      if (nW === oldW && nH === oldH) {
+      if ((nW === oldW && nH === oldH) || (pw > 0 && ph > 0 && Math.abs(wpx - pw) < 2 && Math.abs(hpx - ph) < 2)) {
         var lx2 = (rr.left - hr.left - (host.clientLeft || 0)) + 'px';
         var ly2 = (rr.top - hr.top - (host.clientTop || 0)) + 'px';
         [cvs, dCvs].forEach(function (c) {
@@ -808,6 +827,8 @@
       if (!ctx || !items.length) return Promise.resolve();
       lastPaintAt = 0;
       if (cvs) cvs.style.display = 'block';
+      watchResize();
+      mainDirty = false;
       computeTransform();
       clearDone();
       var cfg = Object.assign({}, PRESETS[config.preset] || PRESETS.intro, over || {});
@@ -827,15 +848,21 @@
       if (!cvs || !ctx || !items.length) return Promise.resolve();
       lastPaintAt = 0;
       var cfg = Object.assign({}, PRESETS.exit || {}, over || {});
+      var totalReq = num(cfg.totalMs, 0);
       var erase = Math.max(80, num(cfg.eraseBase, 600));
-      var baseT = performance.now();
+      if (totalReq > 0 && erase > totalReq * 0.65) erase = Math.max(180, Math.round(totalReq * 0.55));
       var n = items.length, i;
-      for (i = 0; i < n; i++) { items[i].et0 = baseT + i * 12; items[i].edur = erase; items[i].wiped = 0; }
+      var stepMs = 12;
+      if (totalReq > 0 && n > 1 && (n - 1) * stepMs + erase + 40 > totalReq) {
+        stepMs = Math.max(1.5, (totalReq - erase - 40) / (n - 1));
+      }
+      var baseT = performance.now();
+      for (i = 0; i < n; i++) { items[i].et0 = baseT + i * stepMs; items[i].edur = erase; items[i].wiped = 0; }
       for (i = 0; i < n; i++) { if (!items[i].done) { bakeItem(items[i]); items[i].done = true; } }
       flattenBake();
       if (cvs) cvs.style.display = 'block';
       mode = 'exit';
-      endAt = baseT + (n - 1) * 12 + erase + 80;
+      endAt = baseT + (n - 1) * stepMs + erase + 80;
       return new Promise(function (resolve) {
         resolveRun = resolve;
         raf = requestAnimationFrame(frameExit);
@@ -846,6 +873,9 @@
       dbg('stop');
       token++;
       stopLoop();
+      if (rzTimer) { clearTimeout(rzTimer); rzTimer = 0; }
+      if (ro) { try { ro.disconnect(); } catch (e) {} ro = null; }
+      try { global.removeEventListener('resize', scheduleResize); } catch (e) {}
       removeCanvas();
       try { layer.style.removeProperty('visibility'); layer.style.removeProperty('opacity'); } catch (e) {}
       if (resolveRun) { var r = resolveRun; resolveRun = null; try { r(); } catch (e) {} }
