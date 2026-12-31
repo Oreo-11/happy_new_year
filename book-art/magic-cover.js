@@ -59,6 +59,7 @@ function letteringNow() {
         p.style.setProperty("color", c, "important");
       }catch(e){}
     });
+    try{ if(state.p2d && state.cctx) paintCanvas(performance.now()); }catch(e){}
   }catch(e){}
 }
 
@@ -69,6 +70,8 @@ function letteringNow() {
     L: null, cover: null, vb: [0, 0, 1000, 1000],
     host: null, border: null, orig: null,
     overlay: null, g: null, paths: [],
+    cvs: null, cctx: null, cw: 0, ch: 0, k: 1, ox: 0, oy: 0,
+    p2d: null, lens: null, plan: null,
     ink: null, target: null, safe: null,
     hostKey: "", safeBorderRef: null, lastScan: 0,
     themeXY: { x: 0.5, y: 0.5, size: 96, hasX: false, hasY: false, hasSize: false },
@@ -447,8 +450,11 @@ function letteringNow() {
 
   function ensureOverlay() {
     if (!state.host) return;
-    if (state.overlay && state.overlay.isConnected && state.overlay.parentElement === state.host) { return; }
+    var okSvg = state.overlay && state.overlay.isConnected && state.overlay.parentElement === state.host;
+    var okCvs = state.cvs && state.cvs.isConnected && state.cvs.parentElement === state.host;
+    if (okSvg && okCvs) return;
     if (state.overlay && state.overlay.parentElement) state.overlay.parentElement.removeChild(state.overlay);
+    if (state.cvs && state.cvs.parentElement) state.cvs.parentElement.removeChild(state.cvs);
     var stale = document.getElementById("magicCoverTitle");
     if (stale && stale.parentElement) stale.parentElement.removeChild(stale);
 
@@ -465,15 +471,15 @@ function letteringNow() {
     svg.style.overflow = "visible";
     svg.style.pointerEvents = "none";
     svg.style.zIndex = "30";
-    svg.style.opacity = "1";
-    svg.style.visibility = "visible";
+    svg.style.opacity = "0";
+    svg.style.visibility = "hidden";
     svg.style.filter = "none";
     svg.style.transform = "none";
     svg.style.mixBlendMode = "normal";
 
     var g = document.createElementNS(NS, "g");
     g.setAttribute("fill", "none");
-    g.style.setProperty("opacity", "0", "important");
+    g.style.setProperty("opacity", "1", "important");
 
     var color = (c.color && String(c.color)) || "#f3cc73";
     var colorVar = "var(--cover-ink, var(--cover-gold, " + color + "))";
@@ -486,21 +492,12 @@ function letteringNow() {
       var src = srcPaths[i];
       var el = document.createElementNS(NS, "path");
       el.setAttribute("d", src.d);
-      el.setAttribute("pathLength", "1000");
       el.setAttribute("data-stage", String(src.stage != null ? src.stage : i));
       el.setAttribute("fill", "none");
       el.setAttribute("stroke", colorVar);
       el.setAttribute("stroke-width", String(stroke));
       el.setAttribute("stroke-linecap", "round");
       el.setAttribute("stroke-linejoin", "round");
-      el.style.setProperty("fill", "none", "important");
-      el.style.setProperty("stroke", colorVar, "important");
-      el.style.setProperty("stroke-width", stroke + "px", "important");
-      el.style.setProperty("stroke-linecap", "round", "important");
-      el.style.setProperty("stroke-linejoin", "round", "important");
-      el.style.setProperty("opacity", "0", "important");
-      el.style.setProperty("stroke-dasharray", "1000px", "important");
-      el.style.setProperty("stroke-dashoffset", "1000px", "important");
       g.appendChild(el);
       paths.push(el);
     }
@@ -508,11 +505,27 @@ function letteringNow() {
     svg.appendChild(g);
     state.host.appendChild(svg);
 
+    var cvs = document.createElement("canvas");
+    cvs.setAttribute("id", "magicCoverTitleCvs");
+    cvs.style.position = "absolute";
+    cvs.style.left = "0px";
+    cvs.style.top = "0px";
+    cvs.style.width = "10px";
+    cvs.style.height = "10px";
+    cvs.style.pointerEvents = "none";
+    cvs.style.zIndex = "31";
+    cvs.style.display = "block";
+    state.host.appendChild(cvs);
+
     state.overlay = svg;
     state.g = g;
     state.paths = paths;
+    state.cvs = cvs;
+    state.cctx = cvs.getContext("2d");
     state.ink = null;
     state.lastGeom = "";
+    state.plan = null;
+    state.seq++;
   }
 
   function measureInk() {
@@ -833,65 +846,131 @@ function letteringNow() {
     svg.style.height = gh + "px";
     svg.style.left = gl + "px";
     svg.style.top = gt + "px";
+    placeCanvas(scale, ink, gl, gt);
+    if (state.p2d) paintCanvas(performance.now());
   }
 
   /* ----------------------------------------------------------- отрисовка -- */
 
+  function inkColor() {
+    var col = (state.cover && state.cover.color) || "#f3cc73";
+    col = String(col).trim();
+    if (col.indexOf("var(") === 0) {
+      try {
+        var v = (getComputedStyle(document.body).getPropertyValue("--cover-ink") || "").trim() ||
+                (getComputedStyle(document.body).getPropertyValue("--cover-gold") || "").trim();
+        if (v) col = v;
+      } catch (e) {}
+      if (col.indexOf("var(") === 0) col = "#f3cc73";
+    }
+    return col;
+  }
+  function coverStroke() {
+    var st = num(state.cover && state.cover.stroke, num(state.L && state.L.stroke, 20));
+    return st > 0 ? st : 20;
+  }
+  function placeCanvas(scale, ink, gl, gt) {
+    var cvs = state.cvs;
+    if (!cvs) return;
+    var vb = state.vb;
+    var st = coverStroke();
+    var padU = st * 0.8 + 6 / Math.max(0.0001, scale);
+    var x0 = ink.x - padU, y0 = ink.y - padU;
+    var wU = ink.w + padU * 2, hU = ink.h + padU * 2;
+    var cssL = gl + (x0 - vb[0]) * scale;
+    var cssT = gt + (y0 - vb[1]) * scale;
+    var cssW = Math.max(4, wU * scale), cssH = Math.max(4, hU * scale);
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    while (dpr > 1 && cssW * cssH * dpr * dpr > 2200000) dpr -= 0.25;
+    var cw = Math.max(1, Math.round(cssW * dpr));
+    var ch = Math.max(1, Math.round(cssH * dpr));
+    if (cvs.width !== cw) cvs.width = cw;
+    if (cvs.height !== ch) cvs.height = ch;
+    cvs.style.left = r1(cssL) + "px";
+    cvs.style.top = r1(cssT) + "px";
+    cvs.style.width = r1(cssW) + "px";
+    cvs.style.height = r1(cssH) + "px";
+    state.k = scale * dpr;
+    state.ox = x0;
+    state.oy = y0;
+    state.cw = cw;
+    state.ch = ch;
+  }
+  function preparePaths() {
+    var src = (state.cover && state.cover.paths) || [];
+    var p2d = [], lens = [], i;
+    for (i = 0; i < src.length; i++) {
+      var d = src[i] && src[i].d;
+      if (!d) { p2d.push(null); lens.push(0); continue; }
+      try { p2d.push(new Path2D(d)); } catch (e) { p2d.push(null); }
+      var L = 0;
+      try { if (state.paths[i] && state.paths[i].getTotalLength) L = state.paths[i].getTotalLength(); } catch (e) {}
+      lens.push(L > 0 ? L : 1000);
+    }
+    state.p2d = p2d;
+    state.lens = lens;
+  }
+  function paintCanvas(now) {
+    var c = state.cctx;
+    if (!c || !state.cw) return;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, state.cw, state.ch);
+    if (!state.p2d || !state.p2d.length) return;
+    var k = state.k || 1;
+    c.setTransform(k, 0, 0, k, -state.ox * k, -state.oy * k);
+    c.strokeStyle = inkColor();
+    c.lineWidth = coverStroke();
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    var plan = state.plan;
+    var t = plan ? (now - plan.t0) : 0;
+    for (var i = 0; i < state.p2d.length; i++) {
+      var path = state.p2d[i];
+      if (!path) continue;
+      var p = 1;
+      if (plan) {
+        var local = (t - plan.delay[i]) / plan.dur;
+        if (!(local > 0)) continue;
+        p = local >= 1 ? 1 : (0.5 - Math.cos(Math.PI * local) / 2);
+      }
+      var L = state.lens[i] || 1000;
+      if (p >= 1) { c.setLineDash([]); c.lineDashOffset = 0; }
+      else { c.setLineDash([L, L]); c.lineDashOffset = L * (1 - p); }
+      c.stroke(path);
+    }
+    c.setLineDash([]);
+    c.lineDashOffset = 0;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+  }
   function playPaths(ms) {
-    var paths = state.paths;
-    if (!paths || !paths.length) return;
+    if (!state.p2d || !state.p2d.length) return;
     var order = [], groups = {}, i;
-    for (i = 0; i < paths.length; i++) {
-      var k = paths[i].getAttribute("data-stage") || "0";
-      if (!groups[k]) { groups[k] = []; order.push(k); }
-      groups[k].push(paths[i]);
-      paths[i].__shown = false;
-      paths[i].__done = false;
-      paths[i].__off = "";
+    for (i = 0; i < state.paths.length; i++) {
+      var kk = state.paths[i].getAttribute("data-stage") || "0";
+      if (!groups[kk]) { groups[kk] = []; order.push(kk); }
+      groups[kk].push(i);
     }
     var m = order.length;
     var stagger = m <= 1 ? 0 : Math.max(16, ms / (m + 0.6));
     var dur = m <= 1 ? ms : Math.min(ms, Math.max(150, stagger * 1.45));
-    var t0 = performance.now();
-    var seq = ++state.seq;
-    for (i = 0; i < paths.length; i++) {
-      paths[i].style.setProperty("stroke-dashoffset", "1000", "important");
-      paths[i].style.setProperty("opacity", "0", "important");
+    var delay = [];
+    for (var s = 0; s < m; s++) {
+      var arr = groups[order[s]];
+      for (var j = 0; j < arr.length; j++) delay[arr[j]] = s * stagger;
     }
+    var t0 = performance.now();
+    var end = (m - 1) * stagger + dur;
+    var seq = ++state.seq;
+    state.plan = { t0: t0, dur: dur, delay: delay, end: end };
     function frame() {
       if (seq !== state.seq) return;
-      var t = performance.now() - t0;
-      var allDone = true;
-      for (var s = 0; s < m; s++) {
-        var local = (t - s * stagger) / dur;
-        if (local < 1) allDone = false;
-        if (local < 0) continue;
-        var arr = groups[order[s]], j, el;
-        if (local >= 1) {
-          for (j = 0; j < arr.length; j++) {
-            el = arr[j];
-            if (el.__done) continue;
-            el.__done = true;
-            if (!el.__shown) { el.__shown = true; el.style.setProperty("opacity", "1", "important"); }
-            el.style.setProperty("stroke-dashoffset", "0", "important");
-          }
-          continue;
-        }
-        var kk = 0.5 - Math.cos(Math.PI * local) / 2;
-        var off = (1000 * (1 - kk)).toFixed(1);
-        for (j = 0; j < arr.length; j++) {
-          el = arr[j];
-          if (!el.__shown) { el.__shown = true; el.style.setProperty("opacity", "1", "important"); }
-          if (el.__off !== off) { el.__off = off; el.style.setProperty("stroke-dashoffset", off, "important"); }
-        }
-      }
-      if (!allDone) {
+      var now = performance.now();
+      if (now - t0 < end) {
+        paintCanvas(now);
         requestAnimationFrame(frame);
       } else {
-        for (var q = 0; q < paths.length; q++) {
-          paths[q].style.setProperty("opacity", "1", "important");
-          paths[q].style.setProperty("stroke-dashoffset", "0", "important");
-        }
+        state.plan = null;
+        paintCanvas(now);
       }
     }
     requestAnimationFrame(frame);
@@ -917,7 +996,7 @@ function letteringNow() {
     state.drawing = true;
     state.done = true;
     layout();
-    state.g.style.setProperty("opacity", "1", "important");
+    preparePaths();
     playPaths(ms);
     console.log(TAG, "рисую " + state.paths.length + " контуров за " + Math.round(ms) + " мс");
   }
@@ -961,7 +1040,7 @@ function letteringNow() {
       if (state.host) ensureOverlay();
       if (state.overlay && !state.ink) measureInk();
       if (state.orig && state.orig.isConnected) hideOrig();
-      if (!state.done && state.host && state.overlay && state.ink) {
+      if (state.host && state.overlay && state.ink) {
         if (!state.target) buildTarget(hostMetrics());
         if (state.target) layout();
       }

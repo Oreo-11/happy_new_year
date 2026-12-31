@@ -1,14 +1,21 @@
-/* ═══════════════════════════════════════════════════════════════
-   CoverAnim — движок прорисовки SVG-артов обложки.
-   ═══════════════════════════════════════════════════════════════ */
+/* =====================================================================
+   CoverAnim v2 — прорисовка SVG-артов обложки на <canvas>
+   ---------------------------------------------------------------------
+   Почему: SVG + stroke-dashoffset заставляет Chrome каждый кадр
+   перерисовывать весь слой и заново строить пунктирный штрих.
+   На внутреннем экране Fold (618x720 @3x = 4 млн точек) это 8-20 fps:
+   части обложки «мигают» и пропадают. Canvas с кэшем готовых контуров
+   держит 60 fps на том же растре.
+   API и разметка (data-stage / data-dir / data-stagger / data-wave /
+   data-pair) — прежние.
+   ===================================================================== */
 (function (global) {
   'use strict';
 
-  const EASE = function (t) {
-    return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-  };
+  var NS = 'http://www.w3.org/2000/svg';
+  var DRAW = { path: 1, line: 1, polyline: 1, polygon: 1, circle: 1, ellipse: 1, rect: 1 };
 
-  const PRESETS = {
+  var PRESETS = {
     intro: {
       totalMs: 12000, minStageMs: 800, gapRatio: 0.15,
       durBase: 700, durCeilRatio: 0.85,
@@ -22,512 +29,629 @@
     }
   };
 
-  /* ─── tween ─── */
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function num(v, d) { var n = parseFloat(v); return isFinite(n) ? n : d; }
+  function EASE(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+  function isDrawing(el) { return !!(el && el.nodeName && DRAW[el.nodeName.toLowerCase()]); }
 
-  function tween(dur, cb) {
-    return new Promise(function (resolve) {
-      const D = Math.max(16, dur);
-      const start = performance.now();
-      function frame(now) {
-        const t = Math.min(1, (now - start) / D);
-        cb(t);
-        if (t < 1) requestAnimationFrame(frame);
-        else resolve();
-      }
-      requestAnimationFrame(frame);
-    });
-  }
+  /* ---------------- разбор разметки ---------------- */
 
-  /* ─── автомат стадий (если data-stage нет) ─── */
-
-  function isDrawing(el) {
-    const t = el.nodeName.toLowerCase();
-    return t === 'path' || t === 'circle' || t === 'ellipse' || t === 'line' ||
-           t === 'polyline' || t === 'polygon' || t === 'rect';
+  function parseMarkup(markup, defBox, defPar) {
+    var src = String(markup || '').trim();
+    if (!src) return null;
+    if (!/<\s*svg[\s>\/]/i.test(src)) {
+      src = '<svg xmlns="' + NS + '" viewBox="' + defBox + '" preserveAspectRatio="' + defPar + '">' + src + '</svg>';
+    }
+    var doc;
+    try { doc = new DOMParser().parseFromString(src, 'text/html'); } catch (e) { return null; }
+    var svg = doc.querySelector('svg');
+    if (!svg) return null;
+    return {
+      viewBox: svg.getAttribute('viewBox') || defBox,
+      par: svg.getAttribute('preserveAspectRatio') || defPar,
+      inner: svg.innerHTML
+    };
   }
 
   function autoStage(root) {
-    if (!root) return 0;
-    if (root.querySelector('[data-stage]')) return 0;
-
-    const candidates = Array.from(root.children).filter(function (el) {
-      const t = el.nodeName.toLowerCase();
+    if (!root || root.querySelector('[data-stage]')) return 0;
+    var kids = Array.prototype.slice.call(root.children).filter(function (el) {
+      var t = el.nodeName.toLowerCase();
       return t === 'g' || isDrawing(el);
     });
-
-    if (!candidates.length) return 0;
-
-    /* единственный <g> — делим его детей на 3…5 стадий */
-    if (candidates.length === 1 && candidates[0].nodeName.toLowerCase() === 'g') {
-      const kids = Array.from(candidates[0].children).filter(function (el) {
+    if (!kids.length) return 0;
+    if (kids.length === 1 && kids[0].nodeName.toLowerCase() === 'g') {
+      var ch = Array.prototype.slice.call(kids[0].children).filter(function (el) {
         return isDrawing(el) || el.nodeName.toLowerCase() === 'g';
       });
-      if (kids.length >= 3) {
-        const nStages = Math.min(5, kids.length);
-        kids.forEach(function (el, k) {
-          const n = Math.floor(k * nStages / kids.length) + 1;
-          el.setAttribute('data-stage', String(n));
-        });
-        return nStages;
+      if (ch.length >= 3) {
+        var n = Math.min(5, ch.length);
+        ch.forEach(function (el, k) { el.setAttribute('data-stage', String(Math.floor(k * n / ch.length) + 1)); });
+        return n;
       }
     }
-
-    /* каждый top-level <g> — своя стадия */
-    candidates.forEach(function (el, i) {
-      el.setAttribute('data-stage', String(i + 1));
-    });
-    return candidates.length;
+    kids.forEach(function (el, i) { el.setAttribute('data-stage', String(i + 1)); });
+    return kids.length;
   }
 
-  /* ─── парсинг (с авто-обёрткой и авто-стадиями) ─── */
+  /* ---------------- SVG-элемент -> Path2D ---------------- */
 
-function parse(markup, defBox, defPar) {
-  const vb  = defBox || '0 0 200 200';
-  const par = defPar || 'xMidYMid meet';
-
-  function fail(err) {
-    return { ok: false, viewBox: vb, par: par, inner: '', root: null, error: err, autoN: 0 };
-  }
-
-  let src = String(markup || '').trim();
-  if (!src) return fail('пустой SVG');
-
-  /* Голый фрагмент без <svg> — оборачиваем */
-  if (!/<\s*svg[\s>\/]/i.test(src)) {
-    src = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + vb +
-          '" preserveAspectRatio="' + par + '">' + src + '</svg>';
-  }
-
-  /* ── Проход 1: HTML-парсер. Он терпим к data-draw без значения
-        и молча превращает его в data-draw="". ── */
-  let htmlSvg = null;
-  try {
-    const htmlDoc = new DOMParser().parseFromString(src, 'text/html');
-    htmlSvg = htmlDoc.querySelector('svg');
-  } catch (e) {
-    return fail('HTML-parse: ' + e.message);
-  }
-  if (!htmlSvg) return fail('нет <svg> в разметке');
-
-  /* ── Проход 2: сериализуем и перечитываем как XML.
-        Это даёт чистую разметку и ловит настоящие XML-ошибки. ── */
-  let xmlSvg = null;
-  try {
-    const cleaned = new XMLSerializer().serializeToString(htmlSvg);
-    const xmlDoc  = new DOMParser().parseFromString(cleaned, 'image/svg+xml');
-    const perr    = xmlDoc.querySelector('parsererror');
-    if (perr) {
-      const msg = (perr.textContent || '').replace(/\s+/g, ' ').slice(0, 180);
-      return fail('parsererror: ' + msg);
+  function pathOf(el) {
+    var tag = el.nodeName.toLowerCase();
+    var p = new Path2D();
+    if (tag === 'path') {
+      var d = el.getAttribute('d') || '';
+      if (!d.trim()) return null;
+      try { return new Path2D(d); } catch (e) { return null; }
     }
-    xmlSvg = xmlDoc.documentElement;
-  } catch (e) {
-    return fail('XML-serialize: ' + e.message);
-  }
-
-  if (!xmlSvg || xmlSvg.nodeName.toLowerCase() !== 'svg') {
-    return fail('корневой элемент не <svg>');
-  }
-
-  const autoN = autoStage(xmlSvg);
-
-  return {
-    ok: true,
-    viewBox: xmlSvg.getAttribute('viewBox') || vb,
-    par:     xmlSvg.getAttribute('preserveAspectRatio') || par,
-    inner:   xmlSvg.innerHTML,
-    root:    xmlSvg,
-    autoN:   autoN
-  };
-}
-
-  /* ─── измерение ─── */
-
-  function measure(el) {
-    if (el.__m) return el.__m;
-
-    /* pathLength переопределяет длину для dasharray — снимаем всегда */
-    if (el.hasAttribute && el.hasAttribute('pathLength')) {
-      el.removeAttribute('pathLength');
+    if (tag === 'line') {
+      p.moveTo(num(el.getAttribute('x1'), 0), num(el.getAttribute('y1'), 0));
+      p.lineTo(num(el.getAttribute('x2'), 0), num(el.getAttribute('y2'), 0));
+      return p;
     }
-
-    let cs;
-    try { cs = window.getComputedStyle(el); } catch (e) { return null; }
-
-    const stroked = cs.stroke && cs.stroke !== 'none' && cs.stroke !== 'rgba(0, 0, 0, 0)';
-    const filled  = cs.fill  && cs.fill  !== 'none' && cs.fill  !== 'rgba(0, 0, 0, 0)';
-    const noscale = cs.vectorEffect === 'non-scaling-stroke';
-
-    let rawLen = 0;
-    if (stroked && typeof el.getTotalLength === 'function') {
-      try { rawLen = el.getTotalLength(); } catch (e) { rawLen = 0; }
+    if (tag === 'circle') {
+      var r = num(el.getAttribute('r'), 0);
+      if (!(r > 0)) return null;
+      p.arc(num(el.getAttribute('cx'), 0), num(el.getAttribute('cy'), 0), r, 0, Math.PI * 2);
+      return p;
     }
-
-    let lenScreen = rawLen;
-    if (noscale && rawLen > 0) {
-      try {
-        const ctm = el.getScreenCTM && el.getScreenCTM();
-        if (ctm) {
-          const k = Math.sqrt(Math.abs(ctm.a * ctm.d - ctm.b * ctm.c));
-          if (k > 0 && isFinite(k)) lenScreen = rawLen * k;
-        }
-      } catch (e) {}
+    if (tag === 'ellipse') {
+      var rx = num(el.getAttribute('rx'), 0), ry = num(el.getAttribute('ry'), 0);
+      if (!(rx > 0) || !(ry > 0)) return null;
+      p.ellipse(num(el.getAttribute('cx'), 0), num(el.getAttribute('cy'), 0), rx, ry, 0, 0, Math.PI * 2);
+      return p;
     }
-
-    let mode = 'none';
-    if (stroked && lenScreen > 0.5 && isFinite(lenScreen)) mode = 'draw';
-    else if (filled || stroked) mode = 'fade';
-
-    let bbox = null;
-    if (typeof el.getBBox === 'function') {
-      try { bbox = el.getBBox(); } catch (e) { bbox = null; }
+    if (tag === 'rect') {
+      var rw = num(el.getAttribute('width'), 0), rh = num(el.getAttribute('height'), 0);
+      if (!(rw > 0) || !(rh > 0)) return null;
+      p.rect(num(el.getAttribute('x'), 0), num(el.getAttribute('y'), 0), rw, rh);
+      return p;
     }
-
-    const m = { rawLen, lenScreen, mode, stroked, filled, bbox };
-    el.__m = m;
-    return m;
-  }
-
-  function prepareOne(el) {
-    const m = measure(el);
-    if (!m || m.mode === 'none') { el.style.opacity = '0'; return; }
-
-    el.style.transition = 'none';
-    if (m.mode === 'draw') {
-      el.style.strokeDasharray  = m.lenScreen + 'px';
-      el.style.strokeDashoffset = m.lenScreen + 'px';
-      el.style.opacity = '1';
-    } else {
-      el.style.opacity = '0';
+    if (tag === 'polyline' || tag === 'polygon') {
+      var pts = String(el.getAttribute('points') || '').trim().split(/[\s,]+/).map(Number);
+      if (pts.length < 4) return null;
+      p.moveTo(pts[0], pts[1]);
+      for (var i = 2; i + 1 < pts.length; i += 2) p.lineTo(pts[i], pts[i + 1]);
+      if (tag === 'polygon') p.closePath();
+      return p;
     }
+    return null;
   }
 
-  function drawOne(el, dur) {
-    const m = measure(el);
-    if (!m || m.mode === 'none') return Promise.resolve();
-    if (m.mode === 'fade') {
-      return Promise.race([
-        tween(dur, function (t) { el.style.opacity = String(EASE(t)); })
-          .then(function () { el.style.opacity = '1'; }),
-        new Promise(function (resolve) {
-          setTimeout(function () { el.style.opacity = '1'; resolve(); }, dur + 80);
-        })
-      ]);
-    }
-    const from = m.lenScreen;
-    el.style.strokeDasharray  = from + 'px';
-    el.style.strokeDashoffset = from + 'px';
-    el.style.opacity = '1';
-    let done = false;
-    function finish() {
-      if (done) return;
-      done = true;
-      el.style.strokeDashoffset = '0';
-    }
-    return Promise.race([
-      tween(dur, function (t) {
-        if (done) return;
-        el.style.strokeDashoffset = String(from * (1 - EASE(t)));
-      }).then(finish),
-      new Promise(function (resolve) {
-        setTimeout(function () { finish(); resolve(); }, dur + 80);
-      })
-    ]);
-  }
-
-  function eraseOne(el, dur) {
-    const m = measure(el);
-    if (!m || m.mode === 'none') return Promise.resolve();
-
-    if (m.mode === 'fade') {
-      return tween(dur, function (t) { el.style.opacity = String(1 - EASE(t)); })
-        .then(function () { el.style.opacity = '0'; });
-    }
-
-    const from = m.lenScreen;
-    return tween(dur, function (t) {
-      el.style.strokeDashoffset = String(from * EASE(t));
-    }).then(function () { el.style.opacity = '0'; });
-  }
-
-  /* ─── выборка элементов стадии (учитывая data-stage на самом элементе) ─── */
-
-  function elementsOfStage(layer, n) {
-    const sel = '[data-stage="' + n + '"]';
-    const all = Array.from(layer.querySelectorAll(
-      sel + ', ' +
-      sel + ' path, ' + sel + ' line, ' + sel + ' polyline, ' + sel + ' polygon, ' +
-      sel + ' circle, ' + sel + ' ellipse, ' + sel + ' rect'
-    ));
-    return all.filter(function (el) { return isDrawing(el); });
-  }
-
-  /* ─── сортировка ─── */
-
-  function sortEls(els, dir) {
-    const arr = els.slice();
-    const bb = function (el) { return (el.__m && el.__m.bbox) || { x: 0, y: 0, width: 0, height: 0 }; };
-    const y  = function (el) { return bb(el).y; };
-    const x  = function (el) { return bb(el).x; };
-
-    if (dir === 'dom')     return arr;
-    if (dir === 'reverse') return arr.reverse();
-    if (dir === 'up')      return arr.sort(function (a, b) { return y(b) - y(a); });
-    if (dir === 'left')    return arr.sort(function (a, b) { return x(a) - x(b); });
-    if (dir === 'right')   return arr.sort(function (a, b) { return x(b) - x(a); });
-    if (dir === 'center') {
-      const bxc = arr.map(function (e) { const b = bb(e); return b.x + b.width / 2; });
-      const mid = (Math.min.apply(null, bxc) + Math.max.apply(null, bxc)) / 2;
-      return arr.sort(function (a, b) {
-        const ba = bb(a), bbb = bb(b);
-        return Math.abs((ba.x + ba.width / 2) - mid) - Math.abs((bbb.x + bbb.width / 2) - mid);
-      });
-    }
-    return arr.sort(function (a, b) { return y(a) - y(b); });
-  }
-
-  function waveOf(el, top) {
-    let node = el.parentElement;
-    while (node && node !== top) {
-      if (node.getAttribute) {
-        const w = node.getAttribute('data-wave');
-        if (w != null) return parseFloat(w) || 0;
-      }
-      node = node.parentElement;
-    }
-    return 0;
-  }
-
-  function stageDir(layer, n) {
-    const g = layer.querySelector('[data-stage="' + n + '"]');
-    return (g && g.getAttribute('data-dir')) || 'down';
-  }
-
-  function stageStagger(layer, n) {
-    const g = layer.querySelector('[data-stage="' + n + '"][data-stagger]');
-    if (!g) return NaN;
-    return parseInt(g.getAttribute('data-stagger'), 10);
-  }
-
-  /* ─── intro ─── */
-
-   function playIntro(layer, cfg, isAlive) {
-    const groups = Array.from(layer.querySelectorAll('[data-stage]'));
-    if (!groups.length) return Promise.resolve();
-    const stages = [];
-    groups.forEach(function (g) {
-      const n = parseInt(g.getAttribute('data-stage'), 10);
-      if (!isNaN(n) && stages.indexOf(n) === -1) stages.push(n);
-    });
-    stages.sort(function (a, b) { return a - b; });
-    if (!stages.length) return Promise.resolve();
-    const total = Math.max(cfg.minStageMs * stages.length, cfg.totalMs);
-    const step  = Math.floor(total / stages.length);
-    const tasks = [];
-    stages.forEach(function (n, i) {
-      const stageStart = i * step;
-      const els = elementsOfStage(layer, n);
-      if (!els.length) return;
-      els.forEach(function (el) { measure(el); });
-      const sorted = sortEls(els, stageDir(layer, n));
-      const manual  = stageStagger(layer, n);
-      const nn      = sorted.length;
-      const stagger = !isNaN(manual) && manual > 0
-        ? manual
-        : (nn > 1 ? Math.min(cfg.staggerMax, (step * cfg.gapRatio) / (nn - 1)) : 0);
-      const perPathMs = Math.round(step * cfg.durCeilRatio);
-      const pairStarts = {};
-      sorted.forEach(function (el, k) {
-        prepareOne(el);
-        let start = stageStart + waveOf(el, layer) + k * stagger;
-        const pair = el.getAttribute && el.getAttribute('data-pair');
-        if (pair) {
-          if (pairStarts[pair] != null) start = pairStarts[pair];
-          else pairStarts[pair] = start;
-        }
-        tasks.push(new Promise(function (resolve) {
-          setTimeout(function () {
-            if (!isAlive()) return resolve();
-            const remaining = Math.max(200, step - (start - stageStart));
-            const dur = Math.max(200, Math.min(perPathMs, Math.round(remaining * 0.95)));
-            drawOne(el, dur).then(resolve);
-          }, start);
-        }));
-      });
-    });
-    const fallbackMs = total + 400;
-    return Promise.race([
-      Promise.all(tasks),
-      new Promise(function (resolve) { setTimeout(resolve, fallbackMs); })
-    ]).then(function () {
-      if (!isAlive()) return;
-      Array.from(layer.querySelectorAll(
-        '[data-stage] path, [data-stage] line, [data-stage] polyline, [data-stage] polygon, ' +
-        '[data-stage] circle, [data-stage] ellipse, [data-stage] rect'
-      )).forEach(function (el) {
-        if (el.style && el.style.strokeDasharray) {
-          el.style.strokeDashoffset = '0';
-        }
-      });
-    });
-  }
-
-  /* ─── exit ─── */
-
-  function playExit(layer, cfg, isAlive) {
-    const steps = Array.from(layer.querySelectorAll('[data-exit-step]'));
-
-    if (!steps.length) {
-      const all = Array.from(layer.querySelectorAll(
-        '[data-stage], [data-stage] path, [data-stage] line, [data-stage] polyline, ' +
-        '[data-stage] polygon, [data-stage] circle, [data-stage] ellipse, [data-stage] rect'
-      )).filter(isDrawing);
-
-      return Promise.all(all.map(function (el, k) {
-        return new Promise(function (resolve) {
-          setTimeout(function () {
-            if (!isAlive()) return resolve();
-            eraseOne(el, cfg.eraseBase).then(resolve);
-          }, k * 12);
-        });
-      }));
-    }
-
-    steps.sort(function (a, b) {
-      return (+a.getAttribute('data-exit-step')) - (+b.getAttribute('data-exit-step'));
-    });
-
-    let cursor = 0;
-    const tasks = [];
-
-    steps.forEach(function (g) {
-      const draw  = +g.getAttribute('data-exit-draw')  || 900;
-      const hold  = +g.getAttribute('data-exit-hold')  || cfg.holdDefault;
-      const erase = +g.getAttribute('data-exit-erase') || 460;
-
-      const els = Array.from(g.querySelectorAll('path, line, polyline, polygon, circle, ellipse, rect'));
-      const startDraw  = cursor;
-      const startErase = startDraw + draw + hold;
-
-      els.forEach(function (el, k) {
-        measure(el);
-        prepareOne(el);
-        el.style.strokeDasharray  = '0';
-        el.style.strokeDashoffset = '0';
-        el.style.opacity = '0';
-
-        tasks.push(new Promise(function (resolve) {
-          setTimeout(function () {
-            if (!isAlive()) return resolve();
-            drawOne(el, draw).then(resolve);
-          }, startDraw + k * 30);
-        }));
-
-        tasks.push(new Promise(function (resolve) {
-          setTimeout(function () {
-            if (!isAlive()) return resolve();
-            eraseOne(el, erase).then(resolve);
-          }, startErase + k * 20);
-        }));
-      });
-
-      cursor = startErase;
-    });
-
-    return Promise.all(tasks);
-  }
-
-  /* ─── фабрика ─── */
+  /* ================================ create ================================ */
 
   function create(layer, markup, opts) {
-      /* ===== до нажатия на кнопку старта не рисуем и не заводим таймеры ===== */
-  if (typeof document !== "undefined" &&
-      document.documentElement.hasAttribute("data-tale-gate") &&
-      document.body &&
-      !document.body.hasAttribute("data-gate-open")) {
-    try { if (layer) layer.innerHTML = ""; } catch (e) {}
-    var _noop = function () {};
-    return {
-      mount: _noop,
-      intro: function () { return Promise.resolve(); },
-      preview: function () { return Promise.resolve(); },
-      exit: function () { return Promise.resolve(); },
-      stop: _noop,
-      reset: _noop,
-      destroy: _noop,
-      on: _noop
-    };
-  }
-  /* ===================================================================== */
-    if (!layer) throw new Error('CoverAnim: layer required');
-    const config = Object.assign({ viewBox: '0 0 200 200', par: 'xMidYMid meet', preset: 'intro' }, opts || {});
-
-    let token = 0;
-    let current = 0;
-    const handlers = { stage: [], done: [], error: [] };
-
-    function emit(name, data) {
-      (handlers[name] || []).forEach(function (fn) { try { fn(data); } catch (e) {} });
+    /* до нажатия на кнопку старта не рисуем и не заводим таймеры */
+    if (typeof document !== "undefined" &&
+        document.documentElement.hasAttribute("data-tale-gate") &&
+        document.body &&
+        !document.body.hasAttribute("data-gate-open")) {
+      try { if (layer) layer.innerHTML = ""; } catch (e) {}
+      var noop = function () {};
+      return {
+        mount: noop,
+        intro: function () { return Promise.resolve(); },
+        preview: function () { return Promise.resolve(); },
+        exit: function () { return Promise.resolve(); },
+        stop: noop,
+        reset: noop,
+        destroy: noop,
+        on: noop
+      };
     }
+    if (!layer) throw new Error('CoverAnim: layer required');
+
+    var config = Object.assign({ viewBox: '0 0 200 200', par: 'xMidYMid meet', preset: 'intro' }, opts || {});
+    var handlers = { stage: [], done: [], error: [] };
+    var token = 0, current = 0;
+    function emit(name, data) { (handlers[name] || []).forEach(function (fn) { try { fn(data); } catch (e) {} }); }
     function isAlive() { return current === token; }
     function revive() { current = ++token; }
 
-    function collectPrepared() {
-      return Array.from(layer.querySelectorAll(
-        '[data-stage], [data-exit] path, [data-exit] line, [data-exit] polyline, ' +
-        '[data-exit] polygon, [data-exit] circle, [data-exit] ellipse, [data-exit] rect, ' +
-        '[data-stage] path, [data-stage] line, [data-stage] polyline, [data-stage] polygon, ' +
-        '[data-stage] circle, [data-stage] ellipse, [data-stage] rect'
-      )).filter(isDrawing);
+    var items = [];
+    var cvs = null, ctx = null, dCvs = null, dctx = null;
+    var W = 0, H = 0, sx = 1, sy = 1, tx = 0, ty = 0;
+    var raf = 0, mode = 'idle', endAt = 0, resolveRun = null;
+    var rzTimer = 0, ro = null;
+
+    /* ---------------- сбор элементов ---------------- */
+
+    function waveOf(el) {
+      var node = el.parentElement;
+      while (node && node !== layer) {
+        if (node.getAttribute) {
+          var w = node.getAttribute('data-wave');
+          if (w != null) return parseFloat(w) || 0;
+        }
+        node = node.parentElement;
+      }
+      return 0;
+    }
+    function stageDir(n) {
+      var g = layer.querySelector('[data-stage="' + n + '"]');
+      return (g && g.getAttribute('data-dir')) || 'down';
+    }
+    function stageStagger(n) {
+      var g = layer.querySelector('[data-stage="' + n + '"][data-stagger]');
+      return g ? parseInt(g.getAttribute('data-stagger'), 10) : NaN;
     }
 
+    function addItem(el, stage) {
+      var path = pathOf(el);
+      if (!path) return;
+      var cs;
+      try { cs = getComputedStyle(el); } catch (e) { return; }
+      var stroke = (cs.stroke && cs.stroke !== 'none') ? cs.stroke : '';
+      if (!stroke || stroke === 'currentColor') stroke = cs.color || '';
+      var fill = (cs.fill && cs.fill !== 'none') ? cs.fill : '';
+      if (fill === 'currentColor') fill = cs.color || '';
+      var len = 0;
+      try { len = el.getTotalLength ? el.getTotalLength() : 0; } catch (e) { len = 0; }
+      var bb = null;
+      try { bb = el.getBBox(); } catch (e) {}
+      items.push({
+        el: el,
+        stage: String(stage),
+        path: path,
+        len: len,
+        lw: num(cs.strokeWidth, 1),
+        color: stroke,
+        fill: fill,
+        alpha: num(cs.opacity, 1),
+        mode: (stroke && len > 0.5) ? 'draw' : 'fade',
+        cap: cs.strokeLinecap || 'round',
+        join: cs.strokeLinejoin || 'round',
+        bbox: bb || { x: 0, y: 0, width: 0, height: 0 },
+        wave: waveOf(el),
+        t0: 0, dur: 1, done: false, prog: 0, et0: 0, edur: 1
+      });
+    }
+
+    function collect() {
+      items = [];
+      var groups = layer.querySelectorAll('[data-stage]');
+      if (!groups.length) {
+        var dr = layer.querySelectorAll('path,line,polyline,polygon,circle,ellipse,rect');
+        for (var q = 0; q < dr.length; q++) dr[q].setAttribute('data-stage', '1');
+        groups = layer.querySelectorAll('[data-stage]');
+      }
+      var seen = [];
+      for (var i = 0; i < groups.length; i++) {
+        var g = groups[i];
+        var st = g.getAttribute('data-stage');
+        var els = isDrawing(g) ? [g] :
+          Array.prototype.slice.call(g.querySelectorAll('path,line,polyline,polygon,circle,ellipse,rect'));
+        for (var k = 0; k < els.length; k++) {
+          var el = els[k];
+          if (seen.indexOf(el) >= 0) continue;
+          seen.push(el);
+          addItem(el, st);
+        }
+      }
+    }
+
+    /* ---------------- canvas ---------------- */
+    function dbg() {}
+
+    function makeCanvas() {
+      var host = layer.parentElement;
+      if (!host) return false;
+      try {
+        if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+      } catch (e) {}
+      var r = layer.getBoundingClientRect();
+      var hr = host.getBoundingClientRect();
+      var wpx = Math.max(1, r.width), hpx = Math.max(1, r.height);
+      var dpr = Math.min(2, global.devicePixelRatio || 1);
+      while (dpr > 1 && wpx * hpx * dpr * dpr > 2600000) dpr -= 0.25;
+      W = Math.max(1, Math.round(wpx * dpr));
+      H = Math.max(1, Math.round(hpx * dpr));
+      if (!cvs) {
+        cvs = document.createElement('canvas');
+        cvs.className = 'cover-anim-canvas';
+        cvs.style.position = 'absolute';
+        cvs.style.pointerEvents = 'none';
+        cvs.style.display = 'block';
+        var z = '';
+        try { z = getComputedStyle(layer).zIndex; } catch (e) {}
+        cvs.style.zIndex = (z && z !== 'auto') ? z : 3;
+        host.appendChild(cvs);
+      }
+      if (cvs.width !== W) cvs.width = W;
+      if (cvs.height !== H) cvs.height = H;
+      cvs.style.left = (r.left - hr.left - (host.clientLeft || 0)) + 'px';
+      cvs.style.top = (r.top - hr.top - (host.clientTop || 0)) + 'px';
+      cvs.style.width = wpx + 'px';
+      cvs.style.height = hpx + 'px';
+      ctx = cvs.getContext('2d');
+      if (!dCvs) dCvs = document.createElement('canvas');
+      if (dCvs.width !== W) dCvs.width = W;
+      if (dCvs.height !== H) dCvs.height = H;
+      dctx = dCvs.getContext('2d');
+      return true;
+    }
+
+    function computeTransform() {
+      var v = String(layer.getAttribute('viewBox') || config.viewBox || '0 0 600 800').trim().split(/[\s,]+/).map(Number);
+      if (v.length !== 4 || !(v[2] > 0) || !(v[3] > 0)) v = [0, 0, 600, 800];
+      var par = String(layer.getAttribute('preserveAspectRatio') || config.par || 'xMidYMid meet');
+      var sxi = W / v[2], syi = H / v[3];
+      if (/none/i.test(par)) { sx = sxi; sy = syi; }
+      else {
+        var s = /slice/i.test(par) ? Math.max(sxi, syi) : Math.min(sxi, syi);
+        sx = sy = s;
+      }
+      var ax = /xMin/.test(par) ? 0 : (/xMax/.test(par) ? 1 : 0.5);
+      var ay = /YMin/.test(par) ? 0 : (/YMax/.test(par) ? 1 : 0.5);
+      tx = (W - v[2] * sx) * ax - v[0] * sx;
+      ty = (H - v[3] * sy) * ay - v[1] * sy;
+    }
+
+    function removeCanvas() {
+      if (cvs && cvs.parentElement) cvs.parentElement.removeChild(cvs);
+      cvs = null; ctx = null; dCvs = null; dctx = null;
+      W = 0; H = 0;
+    }
+
+    function clearDone() {
+      if (!dctx) return;
+      dctx.setTransform(1, 0, 0, 1, 0, 0);
+      dctx.globalAlpha = 1;
+      dctx.clearRect(0, 0, W, H);
+    }
+    function clearMain() {
+      if (!ctx) return;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.clearRect(0, 0, W, H);
+    }
+
+    /* ---------------- рисование ---------------- */
+
+    function paintPartial(it, p) {
+      var k = EASE(clamp(p, 0, 1));
+      ctx.globalAlpha = clamp(it.alpha * (it.mode === 'draw' ? 1 : k), 0, 1);
+      if (it.fill) { ctx.fillStyle = it.fill; ctx.fill(it.path); }
+      if (it.color) {
+        ctx.strokeStyle = it.color;
+        ctx.lineWidth = Math.max(0.01, it.lw);
+        ctx.lineCap = it.cap;
+        ctx.lineJoin = it.join;
+        if (it.mode === 'draw') {
+          ctx.setLineDash([it.len, it.len]);
+          ctx.lineDashOffset = it.len * (1 - k);
+        } else {
+          ctx.setLineDash([]);
+          ctx.lineDashOffset = 0;
+        }
+        ctx.stroke(it.path);
+      }
+      ctx.setLineDash([]);
+      ctx.lineDashOffset = 0;
+    }
+
+    function paintFull(it) {
+      ctx.globalAlpha = clamp(it.alpha, 0, 1);
+      if (it.fill) { ctx.fillStyle = it.fill; ctx.fill(it.path); }
+      if (it.color) {
+        ctx.strokeStyle = it.color;
+        ctx.lineWidth = Math.max(0.01, it.lw);
+        ctx.lineCap = it.cap;
+        ctx.lineJoin = it.join;
+        ctx.setLineDash([]);
+        ctx.lineDashOffset = 0;
+        ctx.stroke(it.path);
+      }
+      ctx.globalAlpha = 1;
+    }
+    function bakeItem(it) {
+      if (!dctx) return;
+      dctx.setTransform(sx, 0, 0, sy, tx, ty);
+      dctx.globalAlpha = clamp(it.alpha, 0, 1);
+      if (it.fill) { dctx.fillStyle = it.fill; dctx.fill(it.path); }
+      if (it.color) {
+        dctx.strokeStyle = it.color;
+        dctx.lineWidth = Math.max(0.01, it.lw);
+        dctx.lineCap = it.cap;
+        dctx.lineJoin = it.join;
+        dctx.setLineDash([]);
+        dctx.lineDashOffset = 0;
+        dctx.stroke(it.path);
+      }
+      dctx.globalAlpha = 1;
+      dctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+
+    function sortItems(arr, dir) {
+      var a = arr.slice();
+      function bb(it) { return it.bbox || { x: 0, y: 0, width: 0, height: 0 }; }
+      if (dir === 'dom') return a;
+      if (dir === 'reverse') return a.reverse();
+      if (dir === 'up') return a.sort(function (x, y) { return bb(y).y - bb(x).y; });
+      if (dir === 'left') return a.sort(function (x, y) { return bb(x).x - bb(y).x; });
+      if (dir === 'right') return a.sort(function (x, y) { return bb(y).x - bb(x).x; });
+      if (dir === 'center') {
+        var xs = a.map(function (it) { var b = bb(it); return b.x + b.width / 2; });
+        var mid = (Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2;
+        return a.sort(function (x, y) {
+          var bx = bb(x), by = bb(y);
+          return Math.abs((bx.x + bx.width / 2) - mid) - Math.abs((by.x + by.width / 2) - mid);
+        });
+      }
+      return a.sort(function (x, y) { return bb(x).y - bb(y).y; });
+    }
+
+    function planIntro(cfg) {
+      var stages = [];
+      var i, q;
+      for (i = 0; i < items.length; i++) if (stages.indexOf(items[i].stage) < 0) stages.push(items[i].stage);
+      stages.sort(function (a, b) { return num(a, 0) - num(b, 0); });
+      var baseT = performance.now();
+      if (!stages.length) return { total: 0, baseT: baseT };
+      var total = Math.max(num(cfg.minStageMs, 0) * stages.length, num(cfg.totalMs, 0));
+      var step = Math.floor(total / stages.length);
+      for (var si = 0; si < stages.length; si++) {
+        var n = stages[si];
+        var stageStart = si * step;
+        var els = [];
+        for (q = 0; q < items.length; q++) if (items[q].stage === n) els.push(items[q]);
+        if (!els.length) continue;
+        var sorted = sortItems(els, stageDir(n));
+        var manual = stageStagger(n);
+        var nn = sorted.length;
+        var stagger = (!isNaN(manual) && manual > 0) ? manual :
+          (nn > 1 ? Math.min(num(cfg.staggerMax, 360), (step * num(cfg.gapRatio, 0.15)) / (nn - 1)) : 0);
+        var perPath = Math.round(step * num(cfg.durCeilRatio, 0.85));
+        var stageEnd = baseT + stageStart + step;
+        var pairs = {};
+        for (var k = 0; k < sorted.length; k++) {
+          var it = sorted[k];
+          var start = stageStart + (it.wave || 0) + k * stagger;
+          var pair = it.el.getAttribute && it.el.getAttribute('data-pair');
+          if (pair) { if (pairs[pair] != null) start = pairs[pair]; else pairs[pair] = start; }
+          var left = Math.max(200, stageEnd - (baseT + start));
+          it.t0 = baseT + start;
+          it.dur = Math.max(200, Math.min(perPath, Math.round(left * 0.95)));
+          it.done = false;
+          it.prog = 0;
+        }
+      }
+      return { total: total, baseT: baseT };
+    }
+
+    /* ---------------- кадры ---------------- */
+
+    function paintIntro(now) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.clearRect(0, 0, W, H);
+      ctx.drawImage(dCvs, 0, 0);
+      ctx.setTransform(sx, 0, 0, sy, tx, ty);
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        if (it.done) continue;
+        var p = (now - it.t0) / it.dur;
+        if (p <= 0) continue;
+        if (p >= 1) { bakeItem(it); it.done = true; it.prog = 1; paintFull(it); continue; }
+        it.prog = p;
+        paintPartial(it, p);
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+    }
+
+    function frameIntro(now) {
+      raf = 0;
+      if (!isAlive() || !ctx) { finishRun(); return; }
+      paintIntro(now);
+      if (now >= endAt) { finishRun(); return; }
+      raf = requestAnimationFrame(frameIntro);
+    }
+
+    function paintExit(now) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.clearRect(0, 0, W, H);
+      ctx.drawImage(dCvs, 0, 0);
+      ctx.setTransform(sx, 0, 0, sy, tx, ty);
+      ctx.globalCompositeOperation = 'destination-out';
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        var t = now - it.et0;
+        if (t <= 0) continue;
+        var p = t / it.edur;
+        if (p >= 1) continue;
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = Math.max(0.01, it.lw) + 0.2;
+        ctx.lineCap = it.cap;
+        ctx.lineJoin = it.join;
+        ctx.setLineDash([it.len, it.len]);
+        ctx.lineDashOffset = -it.len * EASE(p);
+        ctx.stroke(it.path);
+      }
+      ctx.setLineDash([]);
+      ctx.lineDashOffset = 0;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+    }
+
+    function frameExit(now) {
+      raf = 0;
+      if (!isAlive() || !ctx) { finishRun(); return; }
+      paintExit(now);
+      if (now >= endAt) { clearMain(); removeCanvas(); finishRun(); return; }
+      raf = requestAnimationFrame(frameExit);
+    }
+
+    function finishRun() {
+      var r = resolveRun;
+      resolveRun = null;
+      var m = mode;
+      mode = 'idle';
+      if (r) { try { r(); } catch (e) {} }
+      emit('done', { kind: m });
+    }
+
+    function stopLoop() {
+      if (raf) { try { cancelAnimationFrame(raf); } catch (e) {} raf = 0; }
+    }
+
+    /* ---------------- resize (складка/поворот) ---------------- */
+
+    function scheduleResize() {
+      if (rzTimer) clearTimeout(rzTimer);
+      rzTimer = setTimeout(function () { rzTimer = 0; handleResize(); }, 140);
+    }
+
+    function handleResize() {
+      if (!cvs) return;
+      var oldW = W, oldH = H;
+      var rr = layer.getBoundingClientRect();
+      var host = layer.parentElement;
+      if (!host) return;
+      if (rr.width < 1 || rr.height < 1) return;
+      var hr = host.getBoundingClientRect();
+      var wpx = Math.max(1, rr.width), hpx = Math.max(1, rr.height);
+      var dpr = Math.min(2, global.devicePixelRatio || 1);
+      while (dpr > 1 && wpx * hpx * dpr * dpr > 2600000) dpr -= 0.25;
+      var nW = Math.max(1, Math.round(wpx * dpr));
+      var nH = Math.max(1, Math.round(hpx * dpr));
+      dbg('resize', oldW + 'x' + oldH + ' -> ' + nW + 'x' + nH + ' mode=' + mode);
+      if (nW === oldW && nH === oldH) {
+        cvs.style.left = (rr.left - hr.left - (host.clientLeft || 0)) + 'px';
+        cvs.style.top = (rr.top - hr.top - (host.clientTop || 0)) + 'px';
+        cvs.style.width = wpx + 'px';
+        cvs.style.height = hpx + 'px';
+        return;
+      }
+      makeCanvas();
+      computeTransform();
+      if (dctx) { dctx.setTransform(1, 0, 0, 1, 0, 0); dctx.clearRect(0, 0, W, H); }
+      var now = performance.now();
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        if (!it.done) continue;
+        if (mode === 'exit') {
+          var e = (now - it.et0) / it.edur;
+          if (e >= 1) continue;
+        }
+        bakeItem(it);
+      }
+      if (ctx) {
+        if (mode === 'intro') paintIntro(now);
+        else if (mode === 'exit') paintExit(now);
+        else if (dCvs) {
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.globalAlpha = 1;
+          ctx.clearRect(0, 0, W, H);
+          ctx.drawImage(dCvs, 0, 0);
+        }
+      }
+    }
+    function watchResize() {
+      if (ro) return;
+      if (global.ResizeObserver) {
+        try {
+          ro = new ResizeObserver(function () { scheduleResize(); });
+          ro.observe(layer);
+          return;
+        } catch (e) { ro = null; }
+      }
+      global.addEventListener('resize', scheduleResize);
+    }
+
+    /* ---------------- API ---------------- */
+
     function mount() {
-      const parsed = parse(markup, config.viewBox, config.par);
-
-      layer.setAttribute('viewBox', parsed.viewBox);
-      layer.setAttribute('preserveAspectRatio', parsed.par);
-
-      if (!parsed.ok) {
-        layer.innerHTML = String(markup || '');
-        emit('error', parsed);
+      dbg('mount', String(layer.id || ''));
+      var parsed = parseMarkup(markup, config.viewBox, config.par);
+      if (!parsed) {
+        try { layer.innerHTML = String(markup || ''); } catch (e) {}
+        emit('error', { error: 'parse' });
         return api;
       }
-
+      layer.setAttribute('viewBox', parsed.viewBox);
+      layer.setAttribute('preserveAspectRatio', parsed.par);
       layer.innerHTML = parsed.inner;
-      Array.from(layer.querySelectorAll('*')).forEach(function (el) { el.__m = null; });
-      void layer.getBoundingClientRect();
-
-      collectPrepared().forEach(prepareOne);
+      try { autoStage(layer); } catch (e) {}
+      collect();
+      layer.style.visibility = 'hidden';
+      layer.style.opacity = '0';
+      makeCanvas();
+      computeTransform();
+      watchResize();
+      if (ctx) clearMain();
       return api;
     }
 
     function intro(over) {
+      dbg('intro', 'items=' + items.length);
       revive();
-      const cfg = Object.assign({}, PRESETS[config.preset] || PRESETS.intro, over || {});
-      return playIntro(layer, cfg, isAlive).then(function () {
-        if (isAlive()) emit('done', { kind: 'intro' });
+      stopLoop();
+      if (resolveRun) { var old = resolveRun; resolveRun = null; try { old(); } catch (e) {} }
+      if (!cvs) makeCanvas();
+      if (!ctx || !items.length) return Promise.resolve();
+      computeTransform();
+      clearDone();
+      var cfg = Object.assign({}, PRESETS[config.preset] || PRESETS.intro, over || {});
+      var plan = planIntro(cfg);
+      mode = 'intro';
+      endAt = plan.baseT + plan.total + 60;
+      return new Promise(function (resolve) {
+        resolveRun = resolve;
+        raf = requestAnimationFrame(frameIntro);
       });
     }
 
     function exit(over) {
+      dbg('exit');
       revive();
-      const cfg = Object.assign({}, PRESETS.exit, over || {});
-      return playExit(layer, cfg, isAlive).then(function () {
-        if (isAlive()) emit('done', { kind: 'exit' });
+      stopLoop();
+      if (!cvs || !ctx || !items.length) return Promise.resolve();
+      var cfg = Object.assign({}, PRESETS.exit || {}, over || {});
+      var erase = Math.max(80, num(cfg.eraseBase, 600));
+      var baseT = performance.now();
+      var n = items.length, i;
+      for (i = 0; i < n; i++) { items[i].et0 = baseT + i * 12; items[i].edur = erase; }
+      for (i = 0; i < n; i++) { if (!items[i].done) { bakeItem(items[i]); items[i].done = true; } }
+      mode = 'exit';
+      endAt = baseT + (n - 1) * 12 + erase + 80;
+      return new Promise(function (resolve) {
+        resolveRun = resolve;
+        raf = requestAnimationFrame(frameExit);
       });
     }
 
-    function stop() { token++; return Promise.resolve(); }
+    function stop() {
+      dbg('stop');
+      token++;
+      stopLoop();
+      removeCanvas();
+      try { layer.style.removeProperty('visibility'); layer.style.removeProperty('opacity'); } catch (e) {}
+      if (resolveRun) { var r = resolveRun; resolveRun = null; try { r(); } catch (e) {} }
+      mode = 'idle';
+      return Promise.resolve();
+    }
 
     function reset() {
-      token++;
-      Array.from(layer.querySelectorAll('*')).forEach(function (el) { el.__m = null; });
-      void layer.getBoundingClientRect();
-      collectPrepared().forEach(prepareOne);
+      dbg('reset');
+      stopLoop();
+      if (dctx) clearDone();
+      for (var i = 0; i < items.length; i++) { items[i].done = false; items[i].prog = 0; }
+      if (ctx) clearMain();
+      mode = 'idle';
       return api;
     }
 
-    function destroy() { token++; layer.innerHTML = ''; return api; }
+    function destroy() {
+      dbg('destroy');
+      stopLoop();
+      removeCanvas();
+      try { layer.innerHTML = ''; } catch (e) {}
+      return api;
+    }
 
     function on(name, fn) {
       if (!handlers[name]) handlers[name] = [];
@@ -535,69 +659,40 @@ function parse(markup, defBox, defPar) {
       return api;
     }
 
-    const api = { mount, intro, exit, stop, reset, destroy, on };
+    var api = { mount: mount, intro: intro, exit: exit, stop: stop, reset: reset, destroy: destroy, on: on };
     return api;
   }
 
-  /* ─── валидатор ─── */
+  /* ---------------- validate / hud ---------------- */
 
   function validate(markup) {
-    const problems = [];
-    let parsed;
-    try { parsed = parse(markup); }
-    catch (e) { problems.push({ level: 'err', msg: 'parse исключение: ' + e.message }); return problems; }
-
-    if (!parsed.ok) {
-      problems.push({ level: 'err', msg: parsed.error });
-      return problems;
-    }
-
+    var problems = [];
+    var parsed = parseMarkup(markup, '0 0 200 200', 'xMidYMid meet');
+    if (!parsed) { problems.push({ level: 'err', msg: 'не разобрать разметку' }); return problems; }
     problems.push({ level: 'ok', msg: 'viewBox ' + parsed.viewBox });
-
-    if (parsed.autoN > 0) {
-      problems.push({ level: 'warn', msg: 'авто-стадии: ' + parsed.autoN });
-    } else {
-      const stages = new Set();
-      parsed.root.querySelectorAll('[data-stage]').forEach(function (g) {
-        stages.add(g.getAttribute('data-stage'));
-      });
-      if (!stages.size) problems.push({ level: 'err', msg: 'нет стадий' });
-      else if (stages.size === 1) problems.push({ level: 'info', msg: '1 стадия — блок целиком' });
-      else problems.push({ level: 'ok', msg: 'стадии: ' + Array.from(stages).sort().join(', ') });
+    var tmp = document.createElement('div');
+    tmp.innerHTML = '<svg>' + parsed.inner + '</svg>';
+    var svg = tmp.querySelector('svg');
+    var seen = {};
+    if (svg) {
+      var els = svg.querySelectorAll('[data-stage]');
+      for (var i = 0; i < els.length; i++) seen[els[i].getAttribute('data-stage')] = 1;
     }
-
-    const allEls = Array.from(parsed.root.querySelectorAll('path, circle, ellipse, line, polyline, polygon, rect'));
-    const orphans = allEls.filter(function (el) {
-      return !el.closest('[data-stage]') && !el.closest('[data-exit]');
-    });
-    if (orphans.length) {
-      problems.push({ level: 'warn', msg: orphans.length + ' элем. вне стадий → невидимы' });
-    }
-
-    let multipaths = 0;
-    parsed.root.querySelectorAll('path').forEach(function (p) {
-      const d = p.getAttribute('d') || '';
-      if ((d.match(/[Mm]/g) || []).length > 1) multipaths++;
-    });
-    if (multipaths) {
-      problems.push({ level: 'warn', msg: multipaths + ' path с подпутями → общий старт' });
-    }
-
-    const exitSteps = parsed.root.querySelectorAll('[data-exit-step]').length;
-    if (exitSteps) problems.push({ level: 'info', msg: 'exit: ' + exitSteps + ' шагов' });
-
+    var n = Object.keys(seen).length;
+    if (!n) problems.push({ level: 'warn', msg: 'нет data-stage' });
+    else problems.push({ level: 'ok', msg: 'стадий: ' + n });
     return problems;
   }
 
   function hud(layer, problems) {
-    const host = layer.parentElement || document.body;
-    const box = document.createElement('div');
+    var host = layer.parentElement || document.body;
+    var box = document.createElement('div');
     box.style.cssText =
       'position:absolute;top:8px;left:8px;z-index:99999;max-width:340px;padding:8px 10px;' +
       'background:rgba(15,15,30,.88);color:#e8e8ff;font:12px/1.5 ui-monospace,monospace;' +
       'border-radius:8px;pointer-events:none;white-space:pre-wrap;box-shadow:0 4px 20px rgba(0,0,0,.4)';
     box.textContent = problems.map(function (p) {
-      const icon = p.level === 'err' ? '✗ ' : p.level === 'warn' ? '⚠ ' : p.level === 'ok' ? '✓ ' : 'ℹ ';
+      var icon = p.level === 'err' ? '✗ ' : p.level === 'warn' ? '⚠ ' : p.level === 'ok' ? '✓ ' : 'ℹ ';
       return icon + p.msg;
     }).join('\n');
     host.appendChild(box);
@@ -605,5 +700,4 @@ function parse(markup, defBox, defPar) {
   }
 
   global.CoverAnim = { create: create, validate: validate, hud: hud, PRESETS: PRESETS };
-
 })(window);
