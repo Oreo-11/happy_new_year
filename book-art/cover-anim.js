@@ -184,7 +184,7 @@
     var items = [];
     var cvs = null, ctx = null, dCvs = null, dctx = null;
     var W = 0, H = 0, sx = 1, sy = 1, tx = 0, ty = 0;
-    var raf = 0, mode = 'idle', endAt = 0, resolveRun = null;
+    var raf = 0, mode = 'idle', endAt = 0, resolveRun = null, lastPaintAt = 0;
     var rzTimer = 0, ro = null;
 
     /* ---------------- сбор элементов ---------------- */
@@ -237,6 +237,7 @@
         join: cs.strokeLinejoin || 'round',
         bbox: bb || { x: 0, y: 0, width: 0, height: 0 },
         wave: waveOf(el),
+        wiped: 0, pts: null, cum: null, slen: 0, sampleFail: false,
         t0: 0, dur: 1, done: false, prog: 0, et0: 0, edur: 1
       });
     }
@@ -277,7 +278,7 @@
       var hr = host.getBoundingClientRect();
       var wpx = Math.max(1, r.width), hpx = Math.max(1, r.height);
       var dpr = Math.min(2, global.devicePixelRatio || 1);
-      while (dpr > 1 && wpx * hpx * dpr * dpr > 2600000) dpr -= 0.25;
+      while (dpr > 1 && wpx * hpx * dpr * dpr > 1600000) dpr -= 0.25;
       W = Math.max(1, Math.round(wpx * dpr));
       H = Math.max(1, Math.round(hpx * dpr));
       var zc = '';
@@ -359,6 +360,79 @@
 
     /* ---------------- рисование ---------------- */
 
+    /* --- срезы контура полилинией: вместо пунктира на каждом кадре --- */
+    function ensureSample(it) {
+      if (it.pts || it.sampleFail) return;
+      var len = it.len;
+      if (!(len > 0.5) || !it.el || !it.el.getPointAtLength) { it.sampleFail = true; return; }
+      try {
+        if (it.el.nodeName.toLowerCase() === 'path') {
+          var d = it.el.getAttribute('d') || '';
+          var mm = d.match(/[Mm]/g);
+          if (mm && mm.length > 1) { it.sampleFail = true; return; }
+        }
+      } catch (e) {}
+      var n = Math.max(12, Math.min(140, Math.ceil(len / 2.5)));
+      var pts = [], cum = [], total = 0, prev = null, i, pt, q, dx, dy;
+      try {
+        for (i = 0; i <= n; i++) {
+          pt = it.el.getPointAtLength(len * (i / n));
+          q = [pt.x, pt.y];
+          if (prev) {
+            dx = q[0] - prev[0]; dy = q[1] - prev[1];
+            total += Math.sqrt(dx * dx + dy * dy);
+          }
+          pts.push(q); cum.push(total); prev = q;
+        }
+      } catch (e) { it.sampleFail = true; return; }
+      if (pts.length < 2 || !(total > 0.01)) { it.sampleFail = true; return; }
+      it.pts = pts; it.cum = cum; it.slen = total;
+    }
+    function locatePt(s, pts, cum) {
+      var n = pts.length;
+      if (!(s > 0)) return pts[0];
+      if (s >= cum[n - 1]) return pts[n - 1];
+      var lo = 0, hi = n - 1;
+      while (lo + 1 < hi) {
+        var mid = (lo + hi) >> 1;
+        if (cum[mid] <= s) lo = mid; else hi = mid;
+      }
+      var d = cum[hi] - cum[lo];
+      var f = d > 1e-6 ? (s - cum[lo]) / d : 0;
+      return [pts[lo][0] + (pts[hi][0] - pts[lo][0]) * f,
+              pts[lo][1] + (pts[hi][1] - pts[lo][1]) * f];
+    }
+    function strokeSlice(c, it, k0, k1) {
+      var pts = it.pts, cum = it.cum;
+      if (!pts || pts.length < 2) return false;
+      var s0 = k0 * it.slen, s1 = k1 * it.slen;
+      if (!(s1 > s0)) return true;
+      var a = locatePt(s0, pts, cum);
+      var b = locatePt(s1, pts, cum);
+      c.beginPath();
+      c.moveTo(a[0], a[1]);
+      for (var i = 1; i < pts.length - 1; i++) {
+        if (cum[i] > s0 && cum[i] < s1) c.lineTo(pts[i][0], pts[i][1]);
+      }
+      c.lineTo(b[0], b[1]);
+      c.stroke();
+      return true;
+    }
+    function strokeGeoSlice(c, g, k0, k1) {
+      var TAU = Math.PI * 2;
+      if (!(k1 > k0)) return;
+      c.beginPath();
+      if (g.t === 'line') {
+        c.moveTo(g.x1 + (g.x2 - g.x1) * k0, g.y1 + (g.y2 - g.y1) * k0);
+        c.lineTo(g.x1 + (g.x2 - g.x1) * k1, g.y1 + (g.y2 - g.y1) * k1);
+      } else if (g.t === 'circle') {
+        c.arc(g.cx, g.cy, g.r, TAU * k0, TAU * k1);
+      } else if (g.t === 'ellipse') {
+        c.ellipse(g.cx, g.cy, g.rx, g.ry, 0, TAU * k0, TAU * k1);
+      }
+      c.stroke();
+    }
+
     function paintPartial(it, p) {
       var k = EASE(clamp(p, 0, 1));
       ctx.globalAlpha = clamp(it.alpha * (it.mode === 'draw' ? 1 : k), 0, 1);
@@ -369,9 +443,15 @@
         ctx.lineCap = it.cap;
         ctx.lineJoin = it.join;
         if (it.mode === 'draw' && !it.geo) {
-          ctx.setLineDash([it.len, it.len]);
-          ctx.lineDashOffset = it.len * (1 - k);
-          ctx.stroke(it.path);
+          ensureSample(it);
+          if (it.pts && strokeSlice(ctx, it, 0, k)) {
+            ctx.setLineDash([]);
+            ctx.lineDashOffset = 0;
+          } else {
+            ctx.setLineDash([it.len, it.len]);
+            ctx.lineDashOffset = it.len * (1 - k);
+            ctx.stroke(it.path);
+          }
         } else {
           ctx.setLineDash([]);
           ctx.lineDashOffset = 0;
@@ -467,6 +547,7 @@
           it.dur = Math.max(200, Math.min(perPath, Math.round(left * 0.95)));
           it.done = false;
           it.prog = 0;
+          it.wiped = 0;
         }
       }
       return { total: total, baseT: baseT };
@@ -497,6 +578,11 @@
     function frameIntro(now) {
       raf = 0;
       if (!isAlive() || !ctx) { finishRun(); return; }
+      if (now < endAt && now - lastPaintAt < 28) {
+        raf = requestAnimationFrame(frameIntro);
+        return;
+      }
+      lastPaintAt = now;
       try { paintIntro(now); } catch (e) {
         /* кадр не нарисовался — не оставляем обложку пустой */
         for (var i = 0; i < items.length; i++) {
@@ -530,21 +616,30 @@
         var t = now - it.et0;
         if (t <= 0) continue;
         var p = t / it.edur;
-        if (p >= 1) continue;
+        var k = p >= 1 ? 1 : EASE(clamp(p, 0, 1));
+        if (k <= it.wiped) continue;
         ctx.globalAlpha = 1;
         ctx.strokeStyle = '#000';
-        ctx.lineWidth = Math.max(0.01, it.lw) + 0.2;
+        ctx.lineWidth = Math.max(0.01, it.lw) + 0.5;
         ctx.lineCap = it.cap;
         ctx.lineJoin = it.join;
+        var k0 = it.wiped;
         if (it.geo) {
           ctx.setLineDash([]);
           ctx.lineDashOffset = 0;
-          strokeGeo(ctx, it.geo, EASE(p));
+          strokeGeoSlice(ctx, it.geo, k0, k);
         } else {
-          ctx.setLineDash([it.len, it.len]);
-          ctx.lineDashOffset = -it.len * EASE(p);
-          ctx.stroke(it.path);
+          ensureSample(it);
+          if (it.pts && strokeSlice(ctx, it, k0, k)) {
+            ctx.setLineDash([]);
+            ctx.lineDashOffset = 0;
+          } else {
+            ctx.setLineDash([it.len, it.len]);
+            ctx.lineDashOffset = -it.len * k;
+            ctx.stroke(it.path);
+          }
         }
+        it.wiped = k;
       }
       ctx.setLineDash([]);
       ctx.lineDashOffset = 0;
@@ -556,6 +651,11 @@
     function frameExit(now) {
       raf = 0;
       if (!isAlive() || !ctx) { finishRun(); return; }
+      if (now < endAt && now - lastPaintAt < 28) {
+        raf = requestAnimationFrame(frameExit);
+        return;
+      }
+      lastPaintAt = now;
       paintExit(now);
       if (now >= endAt) { clearMain(); removeCanvas(); finishRun(); return; }
       raf = requestAnimationFrame(frameExit);
@@ -592,7 +692,7 @@
       var hr = host.getBoundingClientRect();
       var wpx = Math.max(1, rr.width), hpx = Math.max(1, rr.height);
       var dpr = Math.min(2, global.devicePixelRatio || 1);
-      while (dpr > 1 && wpx * hpx * dpr * dpr > 2600000) dpr -= 0.25;
+      while (dpr > 1 && wpx * hpx * dpr * dpr > 1600000) dpr -= 0.25;
       var nW = Math.max(1, Math.round(wpx * dpr));
       var nH = Math.max(1, Math.round(hpx * dpr));
       dbg('resize', oldW + 'x' + oldH + ' -> ' + nW + 'x' + nH + ' mode=' + mode);
@@ -610,19 +710,56 @@
       computeTransform();
       if (dctx) { dctx.setTransform(1, 0, 0, 1, 0, 0); dctx.clearRect(0, 0, W, H); }
       var now = performance.now();
-      for (var i = 0; i < items.length; i++) {
-        var it = items[i];
-        if (!it.done) continue;
+      var i, it;
+      for (i = 0; i < items.length; i++) {
+        it = items[i];
         if (mode === 'exit') {
-          var e = (now - it.et0) / it.edur;
-          if (e >= 1) continue;
-        }
+          if (it.wiped >= 1) continue;
+        } else if (!it.done) continue;
         bakeItem(it);
       }
       if (ctx) {
-        if (mode === 'intro') paintIntro(now);
-        else if (mode === 'exit') { flattenBake(); paintExit(now); }
-        else { clearMain(); if (cvs) cvs.style.display = 'none'; }
+        if (mode === 'intro') {
+          paintIntro(now);
+        } else if (mode === 'exit') {
+          flattenBake();
+          /* стёртое до смены размера — стираем заново */
+          ctx.setTransform(sx, 0, 0, sy, tx, ty);
+          ctx.globalCompositeOperation = 'destination-out';
+          for (i = 0; i < items.length; i++) {
+            var w = items[i].wiped;
+            if (!(w > 0) || w >= 1) continue;
+            ctx.globalAlpha = 1;
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = Math.max(0.01, items[i].lw) + 0.5;
+            ctx.lineCap = items[i].cap;
+            ctx.lineJoin = items[i].join;
+            if (items[i].geo) {
+              ctx.setLineDash([]);
+              ctx.lineDashOffset = 0;
+              strokeGeoSlice(ctx, items[i].geo, 0, w);
+            } else {
+              ensureSample(items[i]);
+              if (items[i].pts && strokeSlice(ctx, items[i], 0, w)) {
+                ctx.setLineDash([]);
+                ctx.lineDashOffset = 0;
+              } else {
+                ctx.setLineDash([items[i].len, items[i].len]);
+                ctx.lineDashOffset = -items[i].len * w;
+                ctx.stroke(items[i].path);
+              }
+            }
+          }
+          ctx.setLineDash([]);
+          ctx.lineDashOffset = 0;
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.globalAlpha = 1;
+          paintExit(now);
+        } else {
+          clearMain();
+          if (cvs) cvs.style.display = 'none';
+        }
       }
     }
     function watchResize() {
@@ -669,6 +806,7 @@
       if (resolveRun) { var old = resolveRun; resolveRun = null; try { old(); } catch (e) {} }
       if (!cvs) makeCanvas();
       if (!ctx || !items.length) return Promise.resolve();
+      lastPaintAt = 0;
       if (cvs) cvs.style.display = 'block';
       computeTransform();
       clearDone();
@@ -687,11 +825,12 @@
       revive();
       stopLoop();
       if (!cvs || !ctx || !items.length) return Promise.resolve();
+      lastPaintAt = 0;
       var cfg = Object.assign({}, PRESETS.exit || {}, over || {});
       var erase = Math.max(80, num(cfg.eraseBase, 600));
       var baseT = performance.now();
       var n = items.length, i;
-      for (i = 0; i < n; i++) { items[i].et0 = baseT + i * 12; items[i].edur = erase; }
+      for (i = 0; i < n; i++) { items[i].et0 = baseT + i * 12; items[i].edur = erase; items[i].wiped = 0; }
       for (i = 0; i < n; i++) { if (!items[i].done) { bakeItem(items[i]); items[i].done = true; } }
       flattenBake();
       if (cvs) cvs.style.display = 'block';
@@ -718,7 +857,7 @@
       dbg('reset');
       stopLoop();
       if (dctx) clearDone();
-      for (var i = 0; i < items.length; i++) { items[i].done = false; items[i].prog = 0; }
+      for (var i = 0; i < items.length; i++) { items[i].done = false; items[i].prog = 0; items[i].wiped = 0; }
       if (ctx) clearMain();
       mode = 'idle';
       return api;

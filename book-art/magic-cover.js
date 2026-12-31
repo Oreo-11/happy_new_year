@@ -962,11 +962,12 @@ function letteringNow() {
     var end = (m - 1) * stagger + dur;
     var seq = ++state.seq;
     state.plan = { t0: t0, dur: dur, delay: delay, end: end };
+    var lastPaintAt = 0;
     function frame() {
       if (seq !== state.seq) return;
       var now = performance.now();
       if (now - t0 < end) {
-        paintCanvas(now);
+        if (now - lastPaintAt >= 28) { lastPaintAt = now; paintCanvas(now); }
         requestAnimationFrame(frame);
       } else {
         state.plan = null;
